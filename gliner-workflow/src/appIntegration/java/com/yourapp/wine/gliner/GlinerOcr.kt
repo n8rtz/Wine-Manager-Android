@@ -81,18 +81,20 @@ internal object GlinerOcr {
                     val bitmap=decoded.bitmap
                     val deadline=ScanDeadline(deadlineAtMs)
                     onStage(LabelScanProgressStep.READ_TEXT)
-                    // Both engines read the full photo. The Paddle detector
-                    // (which runs anyway) supplies the line regions for the
-                    // recognizer, while ML Kit reads the whole frame so
-                    // lines the detector missed still reach the fusion. A
-                    // text-region crop used to sit here; the lab A/B showed
-                    // it amputated exactly those ML-Kit-only lines and
-                    // jittered the remaining readings, costing fields.
-                    val detection=detectRegions(context,bitmap,workspace,spec)
-                    val regions=detection.regions.lines
+                    // Both engines read the full photo. ML Kit does not
+                    // depend on the detected regions, so it starts
+                    // immediately and the Paddle detector runs inside the
+                    // Paddle read, overlapped with ML Kit; only the line
+                    // recognizer waits for detection. (Hoisting detection
+                    // ahead of both reads — a leftover of the reverted
+                    // text-region crop — serialized its full runtime
+                    // into every photo's OCR stage.)
                     val (mlKitReadings,paddleResult)=coroutineScope {
                         val mlkit=async(Dispatchers.Default) { readMlKit(bitmap,deadline) }
-                        val paddle=async(Dispatchers.Default) { readPaddle(context,bitmap,workspace,spec,deadlineAtMs,regions) }
+                        val paddle=async(Dispatchers.Default) {
+                            val detection=detectRegions(context,bitmap,workspace,spec)
+                            readPaddle(context,bitmap,workspace,spec,deadlineAtMs,detection.regions.lines)
+                        }
                         val first=mlkit.await()
                         // The reads run together; only report the checking phase when the second
                         // read is still running, so a fast pair never flashes a stale step.

@@ -220,7 +220,10 @@ class GlinerLabStructureTests(unittest.TestCase):
         # Both reads are started together and awaited as a pair, on one decoded bitmap.
         self.assertIn("coroutineScope {", ocr)
         self.assertIn("async(Dispatchers.Default) { readMlKit(", ocr)
-        self.assertIn("async(Dispatchers.Default) { readPaddle(", ocr)
+        # Detection overlaps ML Kit inside the Paddle read; only the
+        # line recognizer awaits it.
+        self.assertIn("val paddle=async(Dispatchers.Default) {", ocr)
+        self.assertIn("readPaddle(context,bitmap,workspace,spec,deadlineAtMs,detection.regions.lines)", ocr)
         self.assertIn("val first=mlkit.await()", ocr)
         self.assertIn("first to paddle.await()", ocr)
         self.assertIn("GlinerFusion.fuse(mlKitReadings+paddleReadings)", ocr)

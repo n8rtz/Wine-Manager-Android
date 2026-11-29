@@ -64,23 +64,26 @@ class GlinerProductionIntegrationTest(unittest.TestCase):
         self.assertGreaterEqual(session.count('warmUp(app)'),2)
         self.assertIn('GlinerScanWarmup.discard()',session)
 
-    def test_ocr_reads_full_frame_with_detector_regions(self):
+    def test_ocr_reads_full_frame_with_detection_overlapping_mlkit(self):
         ocr=self.text(GL/'GlinerOcr.kt')
         runner=self.text(GL/'GlinerLabRunner.kt')
         scanner=self.text(GL/'GlinerProductionScanner.kt')
-        # Detection runs first and its regions drive the line recognizer;
-        # the detector is not run a second time for the recognizer.
-        self.assertLess(ocr.index('detectRegions(context,bitmap,workspace,spec)'),
-                        ocr.index('readMlKit(bitmap,deadline)'))
-        self.assertEqual(ocr.count('PaddleTextDetector.detect'),1)
-        # Both engines read the full photo. ML Kit must see lines the
-        # detector missed: a text-region crop amputated exactly those
-        # lines and jittered the rest (lab A/B), costing fields.
-        self.assertIn('val regions=detection.regions.lines',ocr)
-        self.assertIn('readPaddle(context,bitmap,workspace,spec,deadlineAtMs,regions)',ocr)
+        # Both engines read the full photo (a text-region crop amputated
+        # ML-Kit-only lines and jittered the rest — twice rejected by
+        # lab A/B), and the detector is not run twice.
         self.assertNotIn('textRegionCrop',ocr)
         self.assertNotIn('Bitmap.createBitmap(bitmap,crop[0]',ocr)
         self.assertIn('"full frame"',ocr)
+        self.assertEqual(ocr.count('PaddleTextDetector.detect'),1)
+        # ML Kit does not depend on the detected regions, so it is
+        # launched first and detection runs inside the Paddle read,
+        # overlapped with ML Kit; only the line recognizer waits for
+        # it. Serializing detection ahead of both reads (a leftover of
+        # the reverted crop) cost its full runtime per photo.
+        self.assertLess(ocr.index('readMlKit(bitmap,deadline)'),
+                        ocr.index('detectRegions(context,bitmap,workspace,spec)'))
+        self.assertLess(ocr.index('detectRegions(context,bitmap,workspace,spec)'),
+                        ocr.index('readPaddle(context,bitmap,workspace,spec,deadlineAtMs,detection.regions.lines)'))
         # Diagnostics say which path a scan actually took.
         self.assertIn('croppedToTextRegion=ocr.croppedToTextRegion',runner)
         self.assertIn('if(result.croppedToTextRegion) "text_region_crop" else "full_photo_gliner"',scanner)
