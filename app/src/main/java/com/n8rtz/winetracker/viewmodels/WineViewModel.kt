@@ -274,6 +274,10 @@ class WineViewModel(application: Application, val repository: WineRepository) : 
     fun addBottleToStock(bottleId: Long) {
         viewModelScope.launch { repository.addBottleToStock(bottleId) }
     }
+
+    fun removeBottleFromStock(bottleId: Long) {
+        viewModelScope.launch { repository.removeBottleFromStock(bottleId) }
+    }
     
     // Removed direct inventoryDao accessor to enforce Repository pattern
 

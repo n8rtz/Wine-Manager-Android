@@ -151,6 +151,15 @@ class WineRepository(
         }
     }
 
+    /** Remove one bottle from a cellar row (undo of [addBottleToStock]); quantity never goes below zero. */
+    suspend fun removeBottleFromStock(bottleId: Long) {
+        database.withTransaction {
+            val bottle = inventoryDao.getBottleById(bottleId) ?: return@withTransaction
+            if (bottle.status != BottleStatus.IN_CELLAR) return@withTransaction
+            inventoryDao.updateBottle(bottle.copy(quantity = (bottle.quantity - 1).coerceAtLeast(0)))
+        }
+    }
+
     suspend fun updateWine(definition: WineDefinition, bottle: WineBottle) {
         database.withTransaction {
             wineDao.updateDefinition(definition)

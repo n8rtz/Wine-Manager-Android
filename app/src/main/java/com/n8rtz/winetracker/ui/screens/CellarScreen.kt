@@ -60,7 +60,10 @@ fun CellarScreen(
     onEditWine: (Long) -> Unit,
     onNoteClick: (Long) -> Unit,
     onTastingNotesClick: (Long, String) -> Unit,
-    onConsumed: (String, Long) -> Unit,
+    /** (bottleId, wineName, eventId) per consumed bottle; the host aggregates rapid taps into one notice. */
+    onConsumed: (Long, String, Long) -> Unit,
+    /** (bottleId, wineName) per added bottle; same aggregated notice as [onConsumed]. */
+    onAddedBottle: (Long, String) -> Unit,
     onWineActionBarVisibleChange: (Boolean) -> Unit = {}
 ) {
     val inventory by viewModel.activeInventory.collectAsState(initial = emptyList())
@@ -674,7 +677,7 @@ fun CellarScreen(
                                             consumptionDate = System.currentTimeMillis(),
                                             quantity = 1
                                         ) { eventId ->
-                                            onConsumed("Consumed 1 bottle of ${item.definition.name}", eventId)
+                                            onConsumed(item.bottle.bottleId, item.definition.name, eventId)
                                         }
                                     },
                                     enabled = item.bottle.quantity > 0
@@ -689,7 +692,10 @@ fun CellarScreen(
                                     softWrap = false
                                 )
                                 IconButton(
-                                    onClick = { viewModel.addBottleToStock(item.bottle.bottleId) },
+                                    onClick = {
+                                        viewModel.addBottleToStock(item.bottle.bottleId)
+                                        onAddedBottle(item.bottle.bottleId, item.definition.name)
+                                    },
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = "Add one bottle")

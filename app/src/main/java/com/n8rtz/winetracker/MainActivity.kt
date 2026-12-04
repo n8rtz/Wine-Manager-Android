@@ -83,6 +83,7 @@ import com.n8rtz.winetracker.viewmodels.RankingsViewModel
 import com.n8rtz.winetracker.viewmodels.ScannerViewModel
 import com.n8rtz.winetracker.backup.BackupViewModel
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -446,18 +447,58 @@ fun MainAppScaffold(
     val showAddMenu = currentRoute == "cellar" || currentRoute == "notes"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    fun showConsumptionUndo(message: String, eventId: Long) {
-        scope.launch {
+    // Rapid +/- taps on one wine must not queue a train of snackbars
+    // (SnackbarHostState queues every showSnackbar call). Instead one
+    // notice stays up and its count updates in place — each tap cancels
+    // and relaunches the single showing notice with the new total and
+    // a fresh timeout — and its UNDO reverses the whole batch of taps.
+    var bottleNoticeJob by remember { mutableStateOf<Job?>(null) }
+    var bottleNoticeGeneration by remember { mutableIntStateOf(0) }
+    var bottleNoticeKey by remember { mutableStateOf("") }
+    var bottleNoticeCount by remember { mutableIntStateOf(0) }
+    var bottleNoticeEventIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+
+    fun showBottleNotice(key: String, verb: String, wineName: String, eventId: Long?,
+        undoBatch: (count: Int, eventIds: List<Long>) -> Unit) {
+        if (bottleNoticeKey == key) {
+            bottleNoticeCount += 1
+            if (eventId != null) bottleNoticeEventIds = bottleNoticeEventIds + eventId
+        } else {
+            bottleNoticeKey = key
+            bottleNoticeCount = 1
+            bottleNoticeEventIds = listOfNotNull(eventId)
+        }
+        val generation = ++bottleNoticeGeneration
+        val count = bottleNoticeCount
+        val eventIds = bottleNoticeEventIds
+        bottleNoticeJob?.cancel()
+        snackbarHostState.currentSnackbarData?.dismiss()
+        bottleNoticeJob = scope.launch {
             val result = snackbarHostState.showSnackbar(
-                message = message,
+                message = if (count == 1) "$verb 1 bottle of $wineName" else "$verb $count bottles of $wineName",
                 actionLabel = "UNDO",
                 duration = SnackbarDuration.Short
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.undoConsumeBottle(eventId)
+            if (result == SnackbarResult.ActionPerformed) undoBatch(count, eventIds)
+            // A newer tap supersedes this notice; only the latest
+            // notice may clear the batch state when it goes away.
+            if (bottleNoticeGeneration == generation) {
+                bottleNoticeKey = ""
+                bottleNoticeCount = 0
+                bottleNoticeEventIds = emptyList()
             }
         }
     }
+
+    fun showConsumedBottles(bottleId: Long, wineName: String, eventId: Long) =
+        showBottleNotice("consume:$bottleId", "Consumed", wineName, eventId) { _, eventIds ->
+            eventIds.forEach { viewModel.undoConsumeBottle(it) }
+        }
+
+    fun showAddedBottles(bottleId: Long, wineName: String) =
+        showBottleNotice("add:$bottleId", "Added", wineName, null) { count, _ ->
+            repeat(count) { viewModel.removeBottleFromStock(bottleId) }
+        }
     val backupState by backupViewModel.state.collectAsState()
     // Close an open Add submenu as soon as the user leaves Cellar or Notes.
     LaunchedEffect(currentRoute) {
@@ -652,7 +693,8 @@ fun MainAppScaffold(
                         tastingNoteViewModel.openWineTastingNotes(definitionId, vintage)
                         navigateToMenu("notes")
                     },
-                    onConsumed = ::showConsumptionUndo,
+                    onConsumed = { bottleId, wineName, eventId -> showConsumedBottles(bottleId, wineName, eventId) },
+                    onAddedBottle = { bottleId, wineName -> showAddedBottles(bottleId, wineName) },
                     onWineActionBarVisibleChange = { wineActionBarVisible = it }
                 )
             }
