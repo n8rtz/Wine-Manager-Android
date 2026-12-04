@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -52,6 +53,7 @@ import com.n8rtz.winetracker.data.local.matchesWineSearch
 import com.n8rtz.winetracker.ui.components.DefaultColorField
 import com.n8rtz.winetracker.scanner.LabelScanState
 import com.n8rtz.winetracker.scanner.ScanTimerSettings
+import com.n8rtz.winetracker.scanner.WineNameDesignationSettings
 import com.n8rtz.winetracker.scanner.AddWineDraft
 import com.n8rtz.winetracker.scanner.AddWineDraftStore
 import com.n8rtz.winetracker.scanner.isBusy
@@ -65,6 +67,8 @@ import com.n8rtz.winetracker.viewmodels.ScannerViewModel
 import java.util.Calendar
 import com.yourapp.wine.capture.ScanReport
 import com.yourapp.wine.fill.FieldId
+import com.yourapp.wine.merge.TextNorm
+import com.yourapp.wine.ocr.TokenRecord
 import com.yourapp.wine.ui.ScanFormState
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -163,6 +167,9 @@ fun AddWineScreen(
 
     var scanForm by remember { mutableStateOf(initialDraft.formState()) }
     var lastScanReport by remember { mutableStateOf<ScanReport?>(null) }
+    // OCR lines the last scan did not assign to any field; offered as
+    // one-tap additions under the wine name (see UnassignedLineChips).
+    var unassignedLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var showScanTimingsPopup by remember { mutableStateOf(false) }
     var lastScanId by remember { mutableStateOf(0L) }
     // Camera-first screen: ask once ever, so re-entering Add Wine never re-prompts.
@@ -266,7 +273,13 @@ fun AddWineScreen(
         val review = labelScanState as? LabelScanState.Review ?: return@LaunchedEffect
         val values = mapOf(FieldId.PRODUCER to maker, FieldId.WINE_NAME to name, FieldId.VINTAGE to vintage,
             FieldId.COUNTRY to selectedCountry, FieldId.REGION to selectedRegion, FieldId.SUBREGION to selectedAppellation)
-        scanForm = scanForm.apply(review.result.fill, values)
+        // Naming scheme (Settings): append a detected designation phrase
+        // (e.g. Gran Reserva) to the suggested wine name before the form
+        // applies it, so it lands as an ordinary scanner suggestion.
+        val formFill = WineNameDesignationSettings.appendDetectedDesignation(
+            review.result.fill, review.result.tokens.map { it.textRaw },
+            WineNameDesignationSettings.isEnabled(context), WineNameDesignationSettings.designations(context))
+        scanForm = scanForm.apply(formFill, values)
         maker = scanForm.fields.getValue(FieldId.PRODUCER).value
         name = scanForm.fields.getValue(FieldId.WINE_NAME).value
         vintage = scanForm.fields.getValue(FieldId.VINTAGE).value
@@ -274,6 +287,9 @@ fun AddWineScreen(
         selectedRegion = scanForm.fields.getValue(FieldId.REGION).value
         selectedAppellation = scanForm.fields.getValue(FieldId.SUBREGION).value
         lastScanReport = review.result
+        // Whatever the scan read but assigned nowhere becomes one-tap
+        // additions under the wine name.
+        unassignedLines = unassignedOcrLines(review.result.tokens, scanForm.fields.values.map { it.value })
         scanHint = if (review.result.fill.fields.values.all { it.state == com.yourapp.wine.fill.UiState.RED })
             review.result.fill.overallHint ?: "Could not read the label — retake or enter details manually" else null
         // Acknowledge the result even if the draft backup fails: a stuck Review bricks the
@@ -538,6 +554,15 @@ fun AddWineScreen(
                     }
                 }
 
+                // One-tap additions: lines the scan read but assigned to
+                // no field (e.g. a designation). Tapping appends the line
+                // to the wine name and removes its chip.
+                UnassignedLineChips(unassignedLines) { line ->
+                    val appended = if (name.isBlank()) line else "$name $line"
+                    name = appended
+                    scanForm = scanForm.edit(FieldId.WINE_NAME, appended)
+                    unassignedLines = unassignedLines - line
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Vintage Dropdown
@@ -1167,4 +1192,55 @@ private fun scanStageLabel(stage: com.yourapp.wine.diagnostics.ScanStage): Strin
     com.yourapp.wine.diagnostics.ScanStage.PRODUCER_REPAIR -> "Producer repair (in evidence)"
     com.yourapp.wine.diagnostics.ScanStage.WARM_SESSION -> "Reader pickup"
     com.yourapp.wine.diagnostics.ScanStage.FIELD_ADAPTER -> "Field mapping"
+}
+
+/**
+ * OCR lines the scan did not use for any field, offered as one-tap
+ * additions to the wine name. A line counts as used when a field value
+ * contains it, it contains a field value, or most of its words appear
+ * in the field values. Letter-less, very short and paragraph-length
+ * lines are not name fragments and are never offered.
+ */
+internal fun unassignedOcrLines(tokens: List<TokenRecord>, fieldValues: Collection<String>): List<String> {
+    val fieldNorms = fieldValues.map { TextNorm.normalize(it) }.filter { it.isNotEmpty() }
+    val usedWords = fieldNorms.flatMap { it.split(' ') }.filter { it.isNotEmpty() }.toSet()
+    val seen = mutableSetOf<String>()
+    return tokens.map { it.textRaw.trim().replace(Regex("\\s+"), " ") }
+        .filter { it.length in 3..40 && it.any { c -> c.isLetter() } }
+        .filter { line ->
+            val norm = TextNorm.normalize(line)
+            if (norm.isEmpty() || !seen.add(norm)) return@filter false
+            if (fieldNorms.any { it.contains(norm) || norm.contains(it) }) return@filter false
+            val words = norm.split(' ').filter { it.isNotEmpty() }
+            words.isEmpty() || words.count { it in usedWords }.toFloat() / words.size < 0.6f
+        }
+}
+
+/** Chips for [unassignedOcrLines]; capped at two lines' worth, each tap consumes its chip. */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun UnassignedLineChips(lines: List<String>, onPick: (String) -> Unit) {
+    if (lines.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Also seen on the label — tap to add to the wine name",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            lines.forEach { line ->
+                InputChip(
+                    selected = false,
+                    onClick = { onPick(line) },
+                    label = { Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                )
+            }
+        }
+    }
 }

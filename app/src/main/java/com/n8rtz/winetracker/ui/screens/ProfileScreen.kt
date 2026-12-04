@@ -74,6 +74,9 @@ fun ProfileScreen(
     val cellarCountShowsBottles by viewModel.cellarCountShowsBottles.collectAsState()
     var showCountDisplaySettings by remember { mutableStateOf(false) }
     var showScanTimer by remember { mutableStateOf(com.n8rtz.winetracker.scanner.ScanTimerSettings.isEnabled(context)) }
+    var appendDesignations by remember { mutableStateOf(com.n8rtz.winetracker.scanner.WineNameDesignationSettings.isEnabled(context)) }
+    var showDesignationEditor by remember { mutableStateOf(false) }
+    var designationDraft by remember { mutableStateOf("") }
     var reviewerDraft by remember { mutableStateOf(emptyList<String>()) }
     var newReviewer by remember { mutableStateOf("") }
 
@@ -397,6 +400,33 @@ fun ProfileScreen(
                     }
 
                     Text(
+                        text = "Scanning",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = bordeauxRed,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                    ListItem(
+                        headlineContent = { Text("Append designations to wine name") },
+                        supportingContent = {
+                            Text("If a scan finds one of your designation phrases on the label (e.g. Gran Reserva), add it to the end of the wine name. Tap here to edit the phrases.")
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = appendDesignations,
+                                onCheckedChange = { enabled ->
+                                    appendDesignations = enabled
+                                    com.n8rtz.winetracker.scanner.WineNameDesignationSettings.setEnabled(context, enabled)
+                                }
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            designationDraft = com.n8rtz.winetracker.scanner.WineNameDesignationSettings.designations(context).joinToString("\n")
+                            showDesignationEditor = true
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    Text(
                         text = "Developer options",
                         style = MaterialTheme.typography.titleSmall,
                         color = bordeauxRed,
@@ -466,6 +496,37 @@ fun ProfileScreen(
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             }
         }
+    }
+
+    if (showDesignationEditor) {
+        AlertDialog(
+            onDismissRequest = { showDesignationEditor = false },
+            title = { Text("Designation phrases") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "One phrase per line. When a label scan reads one of these on the label, it is appended to the wine name (unless it is already there).",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = designationDraft,
+                        onValueChange = { designationDraft = it },
+                        minLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    com.n8rtz.winetracker.scanner.WineNameDesignationSettings.setDesignations(
+                        context, com.n8rtz.winetracker.scanner.WineNameDesignationSettings.parseDesignations(designationDraft))
+                    showDesignationEditor = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDesignationEditor = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showDefaultSortSettings) {
