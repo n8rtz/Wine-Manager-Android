@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -631,6 +632,34 @@ fun AddWineScreen(
                 }
 
 
+                // Quantity sits with the headline fields, not buried
+                // under Geography: stepper buttons flank the editable
+                // count, clamped to 1..999 (a blank field saves as 1).
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val quantityValue = quantity.toIntOrNull() ?: 1
+                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { quantity = (quantityValue - 1).coerceAtLeast(1).toString() },
+                            enabled = quantityValue > 1,
+                            modifier = Modifier.size(36.dp)
+                        ) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity") }
+                        OutlinedTextField(
+                            value = quantity,
+                            onValueChange = { quantity = it.filter { character -> character.isDigit() }.take(3) },
+                            label = { Text("Quantity") },
+                            modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true
+                        )
+                        IconButton(
+                            onClick = { quantity = (quantityValue + 1).coerceAtMost(999).toString() },
+                            modifier = Modifier.size(36.dp)
+                        ) { Icon(Icons.Default.Add, contentDescription = "Increase quantity") }
+                    }
+                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+
                 // Cascading Geography Section
                 Text("Geography", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
 
@@ -758,11 +787,6 @@ fun AddWineScreen(
                         }
                     }
 
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    OutlinedTextField(value = quantity, onValueChange = { quantity = it }, label = { Text("Quantity") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
 
                 Text("Drinking Window (Optional)", style = MaterialTheme.typography.titleSmall)
