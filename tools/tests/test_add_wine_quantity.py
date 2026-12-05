@@ -22,10 +22,11 @@ class AddWineQuantityTests(unittest.TestCase):
         self.assertIn('contentDescription = "Increase quantity"', screen)
         self.assertIn("(quantityValue - 1).coerceAtLeast(1)", screen)
         self.assertIn("(quantityValue + 1).coerceAtMost(999)", screen)
-        # Exactly one quantity control, and it sits before Geography.
-        self.assertEqual(screen.count('label = { Text("Quantity") }'), 1)
+        # Exactly one quantity control ("Qty" — "Quantity" wraps in
+        # the narrow stepper field), and it sits before Geography.
+        self.assertEqual(screen.count('label = { Text("Qty") }'), 1)
         self.assertLess(
-            screen.index('label = { Text("Quantity") }'),
+            screen.index('label = { Text("Qty") }'),
             screen.index('Text("Geography"'),
         )
         # Save wiring unchanged: blank/invalid quantity saves as 1.

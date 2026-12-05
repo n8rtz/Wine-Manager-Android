@@ -647,7 +647,7 @@ fun AddWineScreen(
                         OutlinedTextField(
                             value = quantity,
                             onValueChange = { quantity = it.filter { character -> character.isDigit() }.take(3) },
-                            label = { Text("Quantity") },
+                            label = { Text("Qty") },
                             modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true
