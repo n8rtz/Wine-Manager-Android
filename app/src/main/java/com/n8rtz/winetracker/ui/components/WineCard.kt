@@ -101,10 +101,10 @@ fun WineCard(
                     // Standardized card layout, one field per line:
                     //   Producer -
                     //   Name
-                    //   (Vintage)   $Price
+                    //   (Vintage)
                     //   Subregion, Region, Country (one flowing line,
                     //   wrapping only when it has to)
-                    //   metadata (e.g. "Cellar: X")  — sharing its line
+                    //   metadata (e.g. "Cellar: X")  + centred $Price — sharing its line
                     //   with the expand caret at the right rail's bottom
                     // Styling hierarchy: the eye lands on the producer
                     // (largest, bold, full-contrast) and the wine name
@@ -137,18 +137,11 @@ fun WineCard(
                     // Small breathing gap between the primary block
                     // (producer/name) and the secondary details.
                     Spacer(Modifier.height(3.dp))
-                    // Vintage and cost share a line, but the price is
-                    // not glued to the vintage: it is centred in the
-                    // space between the vintage on the left and the
-                    // rating box on the right (the text column ends
-                    // where the right rail begins, and the rating is
-                    // right-aligned to that edge — so centring the
-                    // price in the remaining column width centres it
-                    // between vintage and rating). Blank when no price
-                    // is recorded. A wine with no vintage still holds
-                    // the vintage slot with a (---) placeholder, so the
-                    // line — and the price's centre point — never jumps
-                    // around between wines.
+                    // The vintage stands alone on its line. A wine with
+                    // no vintage still holds the slot with a (---)
+                    // placeholder, so the line never jumps around
+                    // between wines. (The price used to share this
+                    // line; it now rides on the counting line below.)
                     val validVintage = valid(vintage)
                     val shownPrice = price?.takeIf { it > 0 }
                     Row(
@@ -160,18 +153,6 @@ fun WineCard(
                             style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        shownPrice?.let {
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = formatCardPrice(it),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
                     // Breathing room under the vintage line before the
                     // geography: with the column's 2dp spacing either
@@ -200,17 +181,37 @@ fun WineCard(
                     // space under the count small; the centred text
                     // leaves ~10dp above it, matching the gap under
                     // the vintage line.
-                    if (compactMetadata.isNotBlank()) {
+                    if (compactMetadata.isNotBlank() || shownPrice != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(40.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = compactMetadata,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (compactMetadata.isNotBlank()) {
+                                Text(
+                                    text = compactMetadata,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            // The price rides on the counting line,
+                            // centred in the space between the count on
+                            // the left and the rating/caret rail on the
+                            // right — the same centring it had on the
+                            // vintage line. Blank when no price is
+                            // recorded.
+                            shownPrice?.let {
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = formatCardPrice(it),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     } else if (details != null) {
                         // Keep a caret line even with no count to show.

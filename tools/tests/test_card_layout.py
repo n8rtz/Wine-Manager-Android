@@ -77,17 +77,19 @@ class CardLayoutTests(unittest.TestCase):
         # the vintage line and the centred price never jump between wines.
         self.assertIn('"(${validVintage ?: "---"})"', s)
 
-    def test_price_centered_between_vintage_and_rating(self):
+    def test_price_centered_on_cellar_line(self):
         s = CARD.read_text()
-        # The price is NOT glued to the vintage with a fixed gap: on the
-        # vintage line it sits in a weight(1f) box with centred content,
-        # i.e. midway between the vintage at the left of the text column
-        # and the rating at the right rail's edge.
+        # The price rides on the counting ("Cellar: X") line, centred in
+        # the space between the count and the right rail — the same
+        # weight(1f) centred box it had when it shared the vintage line.
+        cellar_line = s.split("if (compactMetadata.isNotBlank() || shownPrice != null)", 1)[1].split("else if (details != null)", 1)[0]
+        self.assertIn("text = compactMetadata", cellar_line)
+        self.assertIn("Modifier.weight(1f)", cellar_line)
+        self.assertIn("contentAlignment = Alignment.Center", cellar_line)
+        self.assertIn("formatCardPrice(it)", cellar_line)
+        # And it no longer sits on the vintage line.
         vintage_line = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
-        self.assertIn("Modifier.weight(1f)", vintage_line)
-        self.assertIn("contentAlignment = Alignment.Center", vintage_line)
-        self.assertIn("formatCardPrice(it)", vintage_line)
-        self.assertNotIn("Spacer(Modifier.width(10.dp))", vintage_line)
+        self.assertNotIn("formatCardPrice", vintage_line)
 
     def test_rating_centered_between_rack_icon_and_caret(self):
         s = CARD.read_text()
