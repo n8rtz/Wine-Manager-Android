@@ -1,36 +1,47 @@
 package com.n8rtz.winetracker.ui.components
 
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.n8rtz.winetracker.image.resolveWineImageModel
 import java.io.File
 
+/** Shared compact wine row used by Cellar, Tasting Notes, and Rankings. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WineCard(
-    title: String,
-    subtitle: String,
+    producer: String,
+    wineName: String,
+    vintage: String,
+    subregion: String? = null,
+    region: String? = null,
+    country: String? = null,
     type: String,
     metadata: String,
     imageUrl: String? = null,
@@ -39,43 +50,294 @@ fun WineCard(
     isExpanded: Boolean? = null,
     onExpandToggle: (() -> Unit)? = null,
     details: @Composable (() -> Unit)? = null,
+    trailingAction: @Composable (() -> Unit)? = null,
     dateAdded: String? = null,
+    price: Double? = null,
+    drinkingWindow: Pair<Int, Int>? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    // Fallback for callers that do not hoist expansion; the carat is the only expand target.
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = isExpanded ?: internalExpanded
     val context = LocalContext.current
     val imageModel = remember(context, imageLocalPath, imageUrl) {
         resolveWineImageModel(context, imageLocalPath, imageUrl)
     }
-
-    val backgroundColor = when (type.lowercase()) {
-        "red" -> Color(0xFFFFF5F5)
-        "white" -> Color(0xFFFFFFF0)
-        "rosé", "rose" -> Color(0xFFFFF0F5)
-        else -> Color(0xFFF8F9FA)
-    }
+    val stripeColor = wineTypeColor(type)
+    // The rating no longer rides along in this left-hand metadata line: it is
+    // shown as a bare number in the right rail, centred between the
+    // add-to-rack button above it and the expand caret below it.
+    val compactMetadata = metadata
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { contentDescription = "$producer $wineName, $type wine" },
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = stripeColor)
     ) {
-        Box {
-            Column {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 60.dp, height = 80.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(backgroundColor),
-                        contentAlignment = Alignment.Center
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(start = 5.dp)
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .height(IntrinsicSize.Max)
+                    .padding(start = 12.dp, end = 10.dp, top = 10.dp,
+                        bottom = 4.dp),
+                // The right rail spans the row's full height (set by the
+                // text column): add-to-rack pinned to its top, the expand
+                // caret to its bottom, and the rating centred between
+                // them, however tall the card grows for a given wine.
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    // Standardized card layout, one field per line:
+                    //   Producer -
+                    //   Name
+                    //   (Vintage)
+                    //   Subregion, Region, Country (one flowing line,
+                    //   wrapping only when it has to)
+                    //   metadata (e.g. "Cellar: X")  + centred $Price — sharing its line
+                    //   with the expand caret at the right rail's bottom
+                    // Styling hierarchy: the eye lands on the producer
+                    // (largest, bold, full-contrast) and the wine name
+                    // (next size down, semibold) first; vintage, place
+                    // and country are smaller, italic and muted
+                    // so they read as secondary detail. Blank fields
+                    // omit their line entirely (no empty lines, no large
+                    // white gaps), and text is never cut off: a long
+                    // line wraps instead of ellipsising.
+                    fun valid(value: String?): String? =
+                        value?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                    valid(producer)?.let {
+                        Text(
+                            text = "$it -",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 22.sp
+                            )
+                        )
+                    }
+                    valid(wineName)?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 20.sp
+                            )
+                        )
+                    }
+                    // Small breathing gap between the primary block
+                    // (producer/name) and the secondary details.
+                    Spacer(Modifier.height(3.dp))
+                    // The vintage stands alone on its line. A wine with
+                    // no vintage still holds the slot with a (---)
+                    // placeholder, so the line never jumps around
+                    // between wines. (The price used to share this
+                    // line; it now rides on the counting line below.)
+                    val validVintage = valid(vintage)
+                    val shownPrice = price?.takeIf { it > 0 }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (imageModel != null) {
+                        Text(
+                            text = "(${validVintage ?: "---"})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Black
+                        )
+                    }
+                    // Breathing room under the vintage line before the
+                    // geography: with the column's 2dp spacing either
+                    // side of this spacer it totals ~12dp, matching the
+                    // gap between the geography and the "Cellar: X"
+                    // line below it.
+                    Spacer(Modifier.height(8.dp))
+                    // One flowing geography line: Subregion, Region,
+                    // Country — commas between, wrapping as needed
+                    // instead of one line per field.
+                    val place = listOfNotNull(valid(subregion), valid(region), valid(country)).joinToString(", ")
+                    if (place.isNotBlank()) {
+                        Text(
+                            text = place,
+                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    // The counting line ("Cellar: X") follows the
+                    // geography on a 40dp line whose centre the right
+                    // rail's bottom caret aligns with (within a few dp —
+                    // the caret keeps its 48dp tap target) — the count
+                    // and the caret share the line, and neither is pushed
+                    // down by the rail's height. The tighter line plus
+                    // the reduced card-bottom padding below keep the
+                    // space under the count small; the centred text
+                    // leaves ~10dp above it, matching the gap under
+                    // the vintage line.
+                    if (compactMetadata.isNotBlank() || shownPrice != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(40.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (compactMetadata.isNotBlank()) {
+                                Text(
+                                    text = compactMetadata,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            // The price rides on the counting line,
+                            // centred in the space between the count on
+                            // the left and the rating/caret rail on the
+                            // right — the same centring it had on the
+                            // vintage line. Blank when no price is
+                            // recorded.
+                            shownPrice?.let {
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = formatCardPrice(it),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else if (details != null) {
+                        // Keep a caret line even with no count to show.
+                        Spacer(Modifier.height(40.dp))
+                    }
+                }
+                if (trailingAction != null || details != null || !rating.isNullOrBlank()) {
+                    // Full-height right rail, right-aligned to the card
+                    // edge: the add-to-rack icon is pinned to the top in
+                    // the same spot on every card (a wide rating-range
+                    // box simply grows leftward from the same edge), the
+                    // expand caret sits at the bottom on the counting
+                    // line's centre, and equal weighted spacers centre
+                    // the rating box in the space between the two — so
+                    // it stays midway as the card's height changes per
+                    // wine.
+                    Column(
+                        modifier = Modifier.fillMaxHeight(),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        trailingAction?.let { action ->
+                            Column(
+                                modifier = Modifier.offset(y = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) { action() }
+                        }
+                        // Equal weighted spacers centre the rating in
+                        // the space BETWEEN the rack icon above and the
+                        // caret below (not necessarily the card's own
+                        // centre), and keep it there as the card's
+                        // height changes from wine to wine.
+                        if (details != null) Spacer(Modifier.weight(1f))
+                        // Bare number (no star) in a bordered box. The
+                        // box is filled with the colour assigned to the
+                        // rating (see ratingColor); for a rating range
+                        // it is an ombre from the lower bound's colour
+                        // (left) to the upper bound's colour (right),
+                        // each bound solid across its own side with the
+                        // blend confined to a narrow centre band. Wines
+                        // with no rating show "NR" on a plain grey fill.
+                        val rated = !rating.isNullOrBlank()
+                        val ratingText = rating?.takeIf { it.isNotBlank() } ?: "NR"
+                        val ratingValues = if (rated) {
+                            ratingText.split("-").mapNotNull { it.trim().toIntOrNull() }
+                        } else {
+                            emptyList()
+                        }
+                        val ratingShape = RoundedCornerShape(6.dp)
+                        Box(
+                            modifier = Modifier
+                                .padding(vertical = 2.dp)
+                                .clip(ratingShape)
+                                .then(
+                                    if (ratingValues.size >= 2) {
+                                        val lowerColor = ratingColor(ratingValues.first())
+                                        val upperColor = ratingColor(ratingValues.last())
+                                        Modifier.background(
+                                            Brush.horizontalGradient(
+                                                0.0f to lowerColor,
+                                                0.42f to lowerColor,
+                                                0.58f to upperColor,
+                                                1.0f to upperColor
+                                            )
+                                        )
+                                    } else if (ratingValues.size == 1) {
+                                        Modifier.background(ratingColor(ratingValues.first()))
+                                    } else if (!rated) {
+                                        Modifier.background(Color(0xFF9E9E9E))
+                                    } else {
+                                        Modifier.background(MaterialTheme.colorScheme.primary)
+                                    }
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .semantics { contentDescription = if (rated) "Rating $ratingText" else "Not rated" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = ratingText,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                        if (details != null) {
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape).clickable {
+                                    if (onExpandToggle != null) onExpandToggle.invoke() else internalExpanded = !internalExpanded
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = if (expanded) "Collapse wine" else "Expand wine",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!dateAdded.isNullOrBlank()) {
+                Text(
+                    text = dateAdded,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 17.dp, end = 10.dp, bottom = 8.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    if (imageModel != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             AsyncImage(
                                 model = ImageRequest.Builder(context)
                                     .data(imageModel)
@@ -83,91 +345,66 @@ fun WineCard(
                                     .memoryCachePolicy(CachePolicy.ENABLED)
                                     .diskCachePolicy(if (imageModel is File) CachePolicy.DISABLED else CachePolicy.ENABLED)
                                     .build(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
+                                contentDescription = "Bottle photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(width = 48.dp, height = 64.dp)
+                                    .clip(RoundedCornerShape(7.dp))
                             )
-                        } else {
-                            Icon(Icons.Default.WineBar, null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                            if (drinkingWindow != null) {
+                                DrinkingWindowScale(drinkingWindow.first, drinkingWindow.second, Modifier.weight(1f))
+                            }
                         }
+                    } else if (drinkingWindow != null) {
+                        DrinkingWindowScale(drinkingWindow.first, drinkingWindow.second)
                     }
-
-                    // 🔍 SEARCH: (rest of middle section):
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = type, style = MaterialTheme.typography.labelSmall)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = metadata,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    
-                    if (details != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (onExpandToggle != null) {
-                                        onExpandToggle.invoke()
-                                    } else {
-                                        internalExpanded = !internalExpanded
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = "Expand"
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(visible = expanded) {
-                    Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                        details?.invoke()
-                    }
+                    details?.invoke()
                 }
             }
+        }
+    }
+}
 
-            // Rating Badge in Bottom Right
-            if (rating != null) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ) {
-                    Text(
-                        text = rating.toString(),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+/** "$45" for whole dollars, "$45.50" when there are cents — as the user typed it. */
+private fun formatCardPrice(price: Double): String =
+    if (price % 1.0 == 0.0) "$${price.toInt()}"
+    else "$${String.format(java.util.Locale.US, "%.2f", price)}"
+
+/** Type colours shared by the cellar cards and the Edit Wine page stripe. */
+fun wineTypeColor(type: String): Color = when (type.trim().lowercase()) {
+    "red" -> Color(0xFF8B2635)
+    "white" -> Color(0xFFB88A20)
+    "rosé", "rose" -> Color(0xFFC66D7A)
+    "sparkling" -> Color(0xFF728C61)
+    else -> Color(0xFF897C72)
+}
+
+/** Passive reference scale; deliberately not an interactive control. */
+@Composable
+private fun DrinkingWindowScale(startYear: Int, endYear: Int, modifier: Modifier = Modifier) {
+    val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+    val fraction = ((year - startYear).toFloat() / (endYear - startYear).coerceAtLeast(1))
+        .coerceIn(0f, 1f)
+    Column(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Drink", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            BoxWithConstraints(Modifier.weight(1f).height(12.dp), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp))) {
+                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFD8B25E)))
+                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF71966B)))
+                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFA87754)))
                 }
+                Box(
+                    Modifier.offset(x = (maxWidth * fraction) - 5.dp).size(10.dp)
+                        .background(MaterialTheme.colorScheme.onSurface, RoundedCornerShape(50))
+                )
             }
+            Spacer(Modifier.width(8.dp))
+            Text("$year", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("$startYear", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$endYear", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

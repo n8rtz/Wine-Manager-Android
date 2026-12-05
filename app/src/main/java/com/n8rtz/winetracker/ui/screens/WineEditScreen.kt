@@ -1,10 +1,10 @@
 package com.n8rtz.winetracker.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -17,19 +17,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.CachePolicy
-import coil.request.ImageRequest
 import com.n8rtz.winetracker.data.repository.WineRepository
-import com.n8rtz.winetracker.image.resolveWineImageModel
 import com.n8rtz.winetracker.ui.components.DefaultColorField
+import com.n8rtz.winetracker.ui.components.UnsavedChangesDialog
+import com.n8rtz.winetracker.ui.components.wineTypeColor
 import com.n8rtz.winetracker.viewmodels.WineViewModel
 import java.util.Calendar
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,12 +44,7 @@ fun WineEditScreen(
         return
     }
 
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val legacyImageUrl = item.definition.imageUrl.takeIf { item.imageAsset == null }
-    val imageModel = remember(context, legacyImageUrl, item.imageAsset?.relativePath) {
-        resolveWineImageModel(context, item.imageAsset?.relativePath, legacyImageUrl)
-    }
 
     var editedWine by remember(item.definition) { mutableStateOf(item.definition) }
     var editedBottle by remember(item.bottle) { mutableStateOf(item.bottle) }
@@ -90,6 +81,64 @@ fun WineEditScreen(
 
     var drinkingWindowError by remember { mutableStateOf<String?>(null) }
 
+    // Unsaved-changes tracking: any field differing from the loaded wine
+    // prompts before leaving (same behaviour as the tasting-note editor).
+    val isDirty = listOf(
+        maker, name, vintage, type, quantity, price,
+        drinkingWindowStart, drinkingWindowEnd,
+        selectedCountry, selectedRegion, selectedAppellation
+    ) != listOf(
+        item.definition.maker, item.definition.name, item.bottle.vintage,
+        item.definition.type, item.bottle.quantity.toString(),
+        item.bottle.price?.toString() ?: "",
+        item.definition.drinkingWindowStart?.toString() ?: "",
+        item.definition.drinkingWindowEnd?.toString() ?: "",
+        item.definition.country, item.definition.region ?: "",
+        item.definition.subregion ?: ""
+    ) || defaultColorHsv != item.definition.defaultColorHsv
+    var showUnsavedChangesDialog by remember { mutableStateOf(false) }
+
+    /** Saves the edited wine; returns false when validation blocks it. */
+    fun saveWine(): Boolean {
+        val startYear = drinkingWindowStart.toIntOrNull()
+        val endYear = drinkingWindowEnd.toIntOrNull()
+        val yearsAreComplete = (drinkingWindowStart.isBlank() || drinkingWindowStart.length == 4) &&
+                (drinkingWindowEnd.isBlank() || drinkingWindowEnd.length == 4)
+        if (!yearsAreComplete) {
+            drinkingWindowError = "Enter each drinking-window year as four digits."
+            return false
+        }
+        if (startYear != null && endYear != null && startYear > endYear) {
+            drinkingWindowError = "Start year must be no later than its end year."
+            return false
+        }
+        drinkingWindowError = null
+        viewModel.updateWine(
+            editedWine.copy(
+                maker = maker,
+                name = name,
+                type = type,
+                country = selectedCountry,
+                region = selectedRegion.takeIf { it.isNotBlank() },
+                subregion = selectedAppellation.takeIf { it.isNotBlank() },
+                drinkingWindowStart = drinkingWindowStart.toIntOrNull(),
+                drinkingWindowEnd = drinkingWindowEnd.toIntOrNull(),
+                defaultColorHsv = defaultColorHsv
+            ),
+            editedBottle.copy(
+                vintage = vintage,
+                quantity = quantity.toIntOrNull() ?: editedBottle.quantity,
+                price = price.toDoubleOrNull()
+            )
+        )
+        return true
+    }
+
+    fun requestBack() {
+        if (isDirty) showUnsavedChangesDialog = true else onBack()
+    }
+    BackHandler(onBack = ::requestBack)
+
     // Keep the title, but let the header scroll away with the content.
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
 
@@ -104,45 +153,12 @@ fun WineEditScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = ::requestBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        val startYear = drinkingWindowStart.toIntOrNull()
-                        val endYear = drinkingWindowEnd.toIntOrNull()
-                        val yearsAreComplete = (drinkingWindowStart.isBlank() || drinkingWindowStart.length == 4) &&
-                                (drinkingWindowEnd.isBlank() || drinkingWindowEnd.length == 4)
-                        if (!yearsAreComplete) {
-                            drinkingWindowError = "Enter each drinking-window year as four digits."
-                            return@IconButton
-                        }
-                        if (startYear != null && endYear != null && startYear > endYear) {
-                            drinkingWindowError = "Start year must be no later than its end year."
-                            return@IconButton
-                        }
-                        drinkingWindowError = null
-                        viewModel.updateWine(
-                            editedWine.copy(
-                                maker = maker,
-                                name = name,
-                                type = type,
-                                country = selectedCountry,
-                                region = selectedRegion.takeIf { it.isNotBlank() },
-                                subregion = selectedAppellation.takeIf { it.isNotBlank() },
-                                drinkingWindowStart = drinkingWindowStart.toIntOrNull(),
-                                drinkingWindowEnd = drinkingWindowEnd.toIntOrNull(),
-                                defaultColorHsv = defaultColorHsv
-                            ),
-                            editedBottle.copy(
-                                vintage = vintage,
-                                quantity = quantity.toIntOrNull() ?: editedBottle.quantity,
-                                price = price.toDoubleOrNull()
-                            )
-                        )
-                        onBack()
-                    }) {
+                    IconButton(onClick = { if (saveWine()) onBack() }) {
                         Icon(Icons.Default.Check, contentDescription = "Save wine")
                     }
                 },
@@ -150,43 +166,26 @@ fun WineEditScreen(
             )
         }
     ) { padding ->
+      Row(
+        modifier = Modifier
+            .padding(padding)
+            .fillMaxSize()
+      ) {
+        // Wine-type stripe down the left edge of the whole page — the
+        // same colour language as the cellar cards' left stripe.
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(6.dp)
+                .background(wineTypeColor(type))
+        )
         Column(
             modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                if (imageModel != null) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(imageModel)
-                            .crossfade(true)
-                            .memoryCachePolicy(CachePolicy.ENABLED)
-                            .diskCachePolicy(if (imageModel is File) CachePolicy.DISABLED else CachePolicy.ENABLED)
-                            .build(),
-                        contentDescription = "Wine bottle",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
-                } else {
-                    Icon(
-                        Icons.Default.WineBar, 
-                        null, 
-                        modifier = Modifier.size(80.dp),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                    )
-                }
-            }
-
             item.imageAsset?.let { asset ->
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -421,7 +420,7 @@ fun WineEditScreen(
                         OutlinedTextField(
                             value = quantity,
                             onValueChange = { quantity = it },
-                            label = { Text("Quantity") },
+                            label = { Text("Qty") },
                             modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
@@ -463,7 +462,21 @@ fun WineEditScreen(
                     }
                 }
         }
+      }
 
-
+    if (showUnsavedChangesDialog) {
+        UnsavedChangesDialog(
+            text = "You have unsaved changes to this wine. Save them before leaving?",
+            onSave = {
+                showUnsavedChangesDialog = false
+                if (saveWine()) onBack()
+            },
+            onDiscard = {
+                showUnsavedChangesDialog = false
+                onBack()
+            },
+            onCancel = { showUnsavedChangesDialog = false }
+        )
+    }
     }
 }

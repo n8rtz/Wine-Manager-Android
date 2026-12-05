@@ -40,7 +40,10 @@ class ProductionScanBackgroundTest(unittest.TestCase):
         for forbidden in ('ScanReviewHeader(', 'ScanFieldStatus(', 'ScanFieldChoices(', 'scanForm.hasPendingConfirmation',
                           'Review scanned details', 'RED · No fields filled'):
             self.assertNotIn(forbidden,screen)
-        self.assertIn('scanForm = scanForm.apply(review.result.fill, values)',screen)
+        # The designation naming-scheme transform may extend the wine
+        # name, but the scan's fill is still what the form applies.
+        self.assertIn('scanForm = scanForm.apply(formFill, values)',screen)
+        self.assertIn('WineNameDesignationSettings.appendDetectedDesignation(',screen)
         self.assertIn('draftStore.save(currentDraft(), synchronous = true)',screen)
         self.assertIn('scannerViewModel.dismissLabelScan(review.requestId)',screen)
         self.assertIn('draftStore.clear()',screen)
