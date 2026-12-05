@@ -54,10 +54,22 @@ class CardLayoutTests(unittest.TestCase):
         # leaving dead space between the geography and the count.)
         text_col = s.split("verticalArrangement = Arrangement.spacedBy(2.dp)", 1)[1].split("if (trailingAction", 1)[0]
         self.assertIn("text = compactMetadata", text_col)
-        self.assertIn("Modifier.fillMaxWidth().height(48.dp)", text_col)
+        self.assertIn("Modifier.fillMaxWidth().height(40.dp)", text_col)
         rail = s.split("if (trailingAction != null", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
         self.assertIn("Icons.Default.ExpandMore", rail)
         self.assertIn("Modifier.fillMaxHeight()", rail)
+
+    def test_detail_line_spacing_balanced_and_tight_under_cellar(self):
+        s = CARD.read_text()
+        # Vintage -> geography gap is opened up with an 8dp spacer (plus
+        # the column's 2dp either side), matching the ~12dp the centred
+        # count text gets above it in its 40dp line; the space under the
+        # count line is kept small (40dp line, 4dp card-bottom padding).
+        vintage_line = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
+        self.assertIn("Spacer(Modifier.height(8.dp))", vintage_line)
+        self.assertIn("Modifier.fillMaxWidth().height(40.dp)", s)
+        self.assertIn("bottom = 4.dp)", s)
+        self.assertNotIn("height(48.dp)", s.split("text = compactMetadata", 1)[0].rsplit("val place", 1)[-1])
 
     def test_missing_vintage_shows_placeholder(self):
         s = CARD.read_text()

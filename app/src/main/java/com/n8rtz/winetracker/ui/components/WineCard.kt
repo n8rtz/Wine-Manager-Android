@@ -87,7 +87,7 @@ fun WineCard(
                 modifier = Modifier.fillMaxWidth()
                     .height(IntrinsicSize.Max)
                     .padding(start = 12.dp, end = 10.dp, top = 10.dp,
-                        bottom = if (dateAdded.isNullOrBlank()) 10.dp else 4.dp),
+                        bottom = 4.dp),
                 // The right rail spans the row's full height (set by the
                 // text column): add-to-rack pinned to its top, the expand
                 // caret to its bottom, and the rating centred between
@@ -173,6 +173,12 @@ fun WineCard(
                             }
                         }
                     }
+                    // Breathing room under the vintage line before the
+                    // geography: with the column's 2dp spacing either
+                    // side of this spacer it totals ~12dp, matching the
+                    // gap between the geography and the "Cellar: X"
+                    // line below it.
+                    Spacer(Modifier.height(8.dp))
                     // One flowing geography line: Subregion, Region,
                     // Country — commas between, wrapping as needed
                     // instead of one line per field.
@@ -185,13 +191,18 @@ fun WineCard(
                         )
                     }
                     // The counting line ("Cellar: X") follows the
-                    // geography directly on a 48dp line whose centre the
-                    // right rail's bottom caret aligns with — the count
+                    // geography on a 40dp line whose centre the right
+                    // rail's bottom caret aligns with (within a few dp —
+                    // the caret keeps its 48dp tap target) — the count
                     // and the caret share the line, and neither is pushed
-                    // down by the rail's height.
+                    // down by the rail's height. The tighter line plus
+                    // the reduced card-bottom padding below keep the
+                    // space under the count small; the centred text
+                    // leaves ~10dp above it, matching the gap under
+                    // the vintage line.
                     if (compactMetadata.isNotBlank()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            modifier = Modifier.fillMaxWidth().height(40.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -203,7 +214,7 @@ fun WineCard(
                         }
                     } else if (details != null) {
                         // Keep a caret line even with no count to show.
-                        Spacer(Modifier.height(48.dp))
+                        Spacer(Modifier.height(40.dp))
                     }
                 }
                 if (trailingAction != null || details != null || !rating.isNullOrBlank()) {
