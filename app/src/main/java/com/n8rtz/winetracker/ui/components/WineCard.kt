@@ -145,41 +145,31 @@ fun WineCard(
                     // right-aligned to that edge — so centring the
                     // price in the remaining column width centres it
                     // between vintage and rating). Blank when no price
-                    // is recorded; on its own (no vintage) it stays at
-                    // the left where the vintage would have been.
+                    // is recorded. A wine with no vintage still holds
+                    // the vintage slot with a (---) placeholder, so the
+                    // line — and the price's centre point — never jumps
+                    // around between wines.
                     val validVintage = valid(vintage)
                     val shownPrice = price?.takeIf { it > 0 }
-                    if (validVintage != null || shownPrice != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            validVintage?.let {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "(${validVintage ?: "---"})",
+                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        shownPrice?.let {
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
-                                    text = "($it)",
+                                    text = formatCardPrice(it),
                                     style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                            if (validVintage != null && shownPrice != null) {
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = formatCardPrice(shownPrice),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            } else {
-                                shownPrice?.let {
-                                    Text(
-                                        text = formatCardPrice(it),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
                         }
                     }

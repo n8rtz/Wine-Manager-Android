@@ -16,7 +16,7 @@ class CardLayoutTests(unittest.TestCase):
         for token in (
             "producer: String", "wineName: String", "vintage: String",
             "subregion: String? = null", "region: String? = null", "country: String? = null",
-            'text = "$it -"', 'text = "($it)"',
+            'text = "$it -"', '"(${validVintage ?: "---"})"',
             'listOfNotNull(valid(subregion), valid(region), valid(country)).joinToString(", ")',
         ):
             self.assertIn(token, s)
@@ -40,9 +40,8 @@ class CardLayoutTests(unittest.TestCase):
         vintage_block = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
         self.assertIn("color = MaterialTheme.colorScheme.onSurfaceVariant", vintage_block)
         # Geography (one flowing line) is italic too, like vintage/price:
-        # the italic secondary styles on the card (the price counts
-        # twice in source — centred branch and no-vintage branch).
-        self.assertEqual(s.count("copy(fontStyle = FontStyle.Italic)"), 4)
+        # exactly three italic secondary text styles on the card.
+        self.assertEqual(s.count("copy(fontStyle = FontStyle.Italic)"), 3)
 
     def test_cellar_count_line_shares_its_line_with_the_caret(self):
         s = CARD.read_text()
@@ -60,6 +59,12 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("Icons.Default.ExpandMore", rail)
         self.assertIn("Modifier.fillMaxHeight()", rail)
 
+    def test_missing_vintage_shows_placeholder(self):
+        s = CARD.read_text()
+        # No vintage (blank/"null") still holds the slot with (---), so
+        # the vintage line and the centred price never jump between wines.
+        self.assertIn('"(${validVintage ?: "---"})"', s)
+
     def test_price_centered_between_vintage_and_rating(self):
         s = CARD.read_text()
         # The price is NOT glued to the vintage with a fixed gap: on the
@@ -69,7 +74,7 @@ class CardLayoutTests(unittest.TestCase):
         vintage_line = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
         self.assertIn("Modifier.weight(1f)", vintage_line)
         self.assertIn("contentAlignment = Alignment.Center", vintage_line)
-        self.assertIn("formatCardPrice(shownPrice)", vintage_line)
+        self.assertIn("formatCardPrice(it)", vintage_line)
         self.assertNotIn("Spacer(Modifier.width(10.dp))", vintage_line)
 
     def test_rating_centered_between_rack_icon_and_caret(self):
