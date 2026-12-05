@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,20 +17,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.CachePolicy
-import coil.request.ImageRequest
 import com.n8rtz.winetracker.data.repository.WineRepository
-import com.n8rtz.winetracker.image.resolveWineImageModel
 import com.n8rtz.winetracker.ui.components.DefaultColorField
 import com.n8rtz.winetracker.ui.components.UnsavedChangesDialog
+import com.n8rtz.winetracker.ui.components.wineTypeColor
 import com.n8rtz.winetracker.viewmodels.WineViewModel
 import java.util.Calendar
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,12 +44,7 @@ fun WineEditScreen(
         return
     }
 
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val legacyImageUrl = item.definition.imageUrl.takeIf { item.imageAsset == null }
-    val imageModel = remember(context, legacyImageUrl, item.imageAsset?.relativePath) {
-        resolveWineImageModel(context, item.imageAsset?.relativePath, legacyImageUrl)
-    }
 
     var editedWine by remember(item.definition) { mutableStateOf(item.definition) }
     var editedBottle by remember(item.bottle) { mutableStateOf(item.bottle) }
@@ -177,43 +166,26 @@ fun WineEditScreen(
             )
         }
     ) { padding ->
+      Row(
+        modifier = Modifier
+            .padding(padding)
+            .fillMaxSize()
+      ) {
+        // Wine-type stripe down the left edge of the whole page — the
+        // same colour language as the cellar cards' left stripe.
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(6.dp)
+                .background(wineTypeColor(type))
+        )
         Column(
             modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                if (imageModel != null) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(imageModel)
-                            .crossfade(true)
-                            .memoryCachePolicy(CachePolicy.ENABLED)
-                            .diskCachePolicy(if (imageModel is File) CachePolicy.DISABLED else CachePolicy.ENABLED)
-                            .build(),
-                        contentDescription = "Wine bottle",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
-                } else {
-                    Icon(
-                        Icons.Default.WineBar, 
-                        null, 
-                        modifier = Modifier.size(80.dp),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                    )
-                }
-            }
-
             item.imageAsset?.let { asset ->
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -490,6 +462,7 @@ fun WineEditScreen(
                     }
                 }
         }
+      }
 
     if (showUnsavedChangesDialog) {
         UnsavedChangesDialog(

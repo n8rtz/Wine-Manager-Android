@@ -242,6 +242,18 @@ fun AddWineScreen(
             Icon(Icons.Default.Close, contentDescription = "Clear ${field.name.lowercase().replace('_', ' ')}")
         }
     }
+    // After a field's X is used, the smoothed candidates the pipeline
+    // detected but didn't choose become one-tap chips under that field
+    // (choices are computed by clearSuggestion; selectChoice applies one).
+    val scanChoiceChips: @Composable (FieldId) -> Unit = { field ->
+        val review = scanForm.fields.getValue(field)
+        if (review.clearedByUser && review.value.isBlank() && review.choices.isNotEmpty()) {
+            ScanAlternativeChips(review.choices.map { it.value }) { value ->
+                scanForm = scanForm.selectChoice(field, value)
+                syncFormToInputs()
+            }
+        }
+    }
     LaunchedEffect(cameraPermissionGranted) {
         if (cameraPermissionGranted) {
             focusManager.clearFocus()
@@ -494,6 +506,8 @@ fun AddWineScreen(
                 }
 
 
+                scanChoiceChips(FieldId.PRODUCER)
+
                 // Autocomplete Wine Name Search
                 var nameSearchExpanded by remember(lastScanId) { mutableStateOf(false) }
                 ExposedDropdownMenuBox(
@@ -558,6 +572,7 @@ fun AddWineScreen(
                 // One-tap additions: lines the scan read but assigned to
                 // no field (e.g. a designation). Tapping appends the line
                 // to the wine name and removes its chip.
+                scanChoiceChips(FieldId.WINE_NAME)
                 UnassignedLineChips(unassignedLines) { line ->
                     val appended = if (name.isBlank()) line else "$name $line"
                     name = appended
@@ -660,6 +675,8 @@ fun AddWineScreen(
                     OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
 
+                scanChoiceChips(FieldId.VINTAGE)
+
                 // Cascading Geography Section
                 Text("Geography", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
 
@@ -704,6 +721,8 @@ fun AddWineScreen(
                 }
 
 
+                scanChoiceChips(FieldId.COUNTRY)
+
                 // Region stays visible and editable even when the fixture gazetteer has no suggestions.
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
 
@@ -744,7 +763,7 @@ fun AddWineScreen(
                             }
                         }
                     }
-
+                    scanChoiceChips(FieldId.REGION)
                 }
 
                 if(selectedAppellation.isNotBlank() && selectedRegion.isBlank()) {
@@ -786,7 +805,7 @@ fun AddWineScreen(
                             }
                         }
                     }
-
+                    scanChoiceChips(FieldId.SUBREGION)
                 }
 
                 Text("Drinking Window (Optional)", style = MaterialTheme.typography.titleSmall)
@@ -1238,6 +1257,38 @@ internal fun unassignedOcrLines(tokens: List<TokenRecord>, fieldValues: Collecti
             val words = norm.split(' ').filter { it.isNotEmpty() }
             words.isEmpty() || words.count { it in usedWords }.toFloat() / words.size < 0.6f
         }
+}
+
+/**
+ * One-tap alternatives offered after a scanned field is cleared: the
+ * values the pipeline detected but ranked below the cleared suggestion.
+ * Tapping one fills the field with it.
+ */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ScanAlternativeChips(values: List<String>, onPick: (String) -> Unit) {
+    if (values.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Also detected — tap to use",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            values.forEach { value ->
+                InputChip(
+                    selected = false,
+                    onClick = { onPick(value) },
+                    label = { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                )
+            }
+        }
+    }
 }
 
 /** Chips for [unassignedOcrLines]; capped at two lines' worth, each tap consumes its chip. */

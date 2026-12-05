@@ -52,6 +52,7 @@ fun WineCard(
     details: @Composable (() -> Unit)? = null,
     trailingAction: @Composable (() -> Unit)? = null,
     dateAdded: String? = null,
+    price: Double? = null,
     drinkingWindow: Pair<Int, Int>? = null,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
@@ -97,9 +98,9 @@ fun WineCard(
                     // Standardized card layout, one field per line:
                     //   Producer -
                     //   Name
-                    //   (Vintage)
-                    //   Subregion, Region   (or just Region)
-                    //   Country
+                    //   (Vintage)   $Price
+                    //   Subregion, Region, Country (one flowing line,
+                    //   wrapping only when it has to)
                     //   metadata (e.g. "Cellar: X")
                     // Styling hierarchy: the eye lands on the producer
                     // (largest, bold, full-contrast) and the wine name
@@ -132,24 +133,37 @@ fun WineCard(
                     // Small breathing gap between the primary block
                     // (producer/name) and the secondary details.
                     Spacer(Modifier.height(3.dp))
-                    valid(vintage)?.let {
-                        Text(
-                            text = "($it)",
-                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    // Vintage and cost share a line: the vintage never
+                    // fills it, so the price rides along after a gap
+                    // (blank when no price is recorded).
+                    val validVintage = valid(vintage)
+                    val shownPrice = price?.takeIf { it > 0 }
+                    if (validVintage != null || shownPrice != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            validVintage?.let {
+                                Text(
+                                    text = "($it)",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (validVintage != null && shownPrice != null) Spacer(Modifier.width(10.dp))
+                            shownPrice?.let {
+                                Text(
+                                    text = formatCardPrice(it),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
-                    val place = listOfNotNull(valid(subregion), valid(region)).joinToString(", ")
+                    // One flowing geography line: Subregion, Region,
+                    // Country — commas between, wrapping as needed
+                    // instead of one line per field.
+                    val place = listOfNotNull(valid(subregion), valid(region), valid(country)).joinToString(", ")
                     if (place.isNotBlank()) {
                         Text(
                             text = place,
-                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    valid(country)?.let {
-                        Text(
-                            text = it,
                             style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -312,7 +326,13 @@ fun WineCard(
     }
 }
 
-private fun wineTypeColor(type: String): Color = when (type.trim().lowercase()) {
+/** "$45" for whole dollars, "$45.50" when there are cents — as the user typed it. */
+private fun formatCardPrice(price: Double): String =
+    if (price % 1.0 == 0.0) "$${price.toInt()}"
+    else "$${String.format(java.util.Locale.US, "%.2f", price)}"
+
+/** Type colours shared by the cellar cards and the Edit Wine page stripe. */
+fun wineTypeColor(type: String): Color = when (type.trim().lowercase()) {
     "red" -> Color(0xFF8B2635)
     "white" -> Color(0xFFB88A20)
     "rosé", "rose" -> Color(0xFFC66D7A)

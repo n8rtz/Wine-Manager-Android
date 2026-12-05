@@ -577,6 +577,7 @@ internal fun CellarRacks(
                             country = item.definition.country,
                             type = item.definition.type,
                             metadata = "Qty: ${item.bottle.quantity}",
+                            price = item.bottle.price,
                             imageUrl = item.definition.imageUrl.takeIf { item.imageAsset == null },
                             imageLocalPath = item.imageAsset?.relativePath,
                             rating = ratingsMap[key],

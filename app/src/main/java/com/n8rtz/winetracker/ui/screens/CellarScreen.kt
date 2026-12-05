@@ -602,6 +602,7 @@ fun CellarScreen(
                     country = item.definition.country,
                     type = item.definition.type,
                     metadata = "Cellar: ${item.bottle.quantity}",
+                    price = item.bottle.price,
                     imageUrl = item.definition.imageUrl.takeIf { item.imageAsset == null },
                     imageLocalPath = item.imageAsset?.relativePath,
                     rating = ratingStr,

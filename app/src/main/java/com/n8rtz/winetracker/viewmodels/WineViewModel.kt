@@ -256,8 +256,13 @@ class WineViewModel(application: Application, val repository: WineRepository) : 
     ) {
         viewModelScope.launch {
             try {
+                // Errant leading/trailing spaces (typed or scan-filled,
+                // e.g. "Kirkland Signature ") never reach the database.
                 repository.addWine(
-                    maker, name, vintage, type, country, region, subregion, quantity, price,
+                    maker.trim(), name.trim(), vintage.trim(), type.trim(), country.trim(),
+                    region?.trim()?.takeIf { it.isNotEmpty() },
+                    subregion?.trim()?.takeIf { it.isNotEmpty() },
+                    quantity, price,
                     drinkingWindowStart, drinkingWindowEnd, defaultColorHsv
                 )
                 onComplete(true)
@@ -269,8 +274,17 @@ class WineViewModel(application: Application, val repository: WineRepository) : 
             }
         }
     }
-    fun updateWineDefinition(definition: WineDefinition) { viewModelScope.launch { repository.updateWineDefinition(definition) } }
-    fun updateWine(definition: WineDefinition, bottle: WineBottle) { viewModelScope.launch { repository.updateWine(definition, bottle) } }
+    /** Same errant-space safeguard as [addWine], for the edit paths. */
+    private fun WineDefinition.trimmed(): WineDefinition = copy(
+        maker = maker.trim(), name = name.trim(), type = type.trim(), country = country.trim(),
+        region = region?.trim()?.takeIf { it.isNotEmpty() },
+        subregion = subregion?.trim()?.takeIf { it.isNotEmpty() }
+    )
+
+    fun updateWineDefinition(definition: WineDefinition) { viewModelScope.launch { repository.updateWineDefinition(definition.trimmed()) } }
+    fun updateWine(definition: WineDefinition, bottle: WineBottle) {
+        viewModelScope.launch { repository.updateWine(definition.trimmed(), bottle.copy(vintage = bottle.vintage.trim())) }
+    }
     fun addBottleToStock(bottleId: Long) {
         viewModelScope.launch { repository.addBottleToStock(bottleId) }
     }

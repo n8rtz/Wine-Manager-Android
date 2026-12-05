@@ -135,7 +135,13 @@ class TastingNoteViewModel(application: Application, private val repository: Win
     fun saveTastingNote(note: TastingNote, linkedEventId: Long?, onSaved: (Long) -> Unit) {
         viewModelScope.launch {
             try {
-                val savedId = repository.saveTastingNote(note, linkedEventId)
+                // Errant leading/trailing spaces never reach the database.
+                val savedId = repository.saveTastingNote(
+                    note.copy(
+                        vintage = note.vintage.trim(),
+                        notes = note.notes?.trim()?.takeIf { it.isNotEmpty() },
+                        recommendedBy = note.recommendedBy?.trim()?.takeIf { it.isNotEmpty() }
+                    ), linkedEventId)
                 if (savedId > 0L) onSaved(savedId)
             } catch (error: Exception) {
                 Log.e("TastingNoteViewModel", "Unable to save tasting note", error)
@@ -154,7 +160,11 @@ class TastingNoteViewModel(application: Application, private val repository: Win
     ) {
         viewModelScope.launch {
             try {
-                val savedId = repository.saveManualTastingNote(note, maker, name, country, region, subregion)
+                val savedId = repository.saveManualTastingNote(
+                    note.copy(vintage = note.vintage.trim()),
+                    maker.trim(), name.trim(), country.trim(),
+                    region?.trim()?.takeIf { it.isNotEmpty() },
+                    subregion?.trim()?.takeIf { it.isNotEmpty() })
                 if (savedId > 0L) onSaved(savedId)
             } catch (error: Exception) {
                 Log.e("TastingNoteViewModel", "Unable to save manual tasting note", error)
