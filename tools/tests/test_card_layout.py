@@ -11,13 +11,13 @@ CARD = APP / "ui/components/WineCard.kt"
 class CardLayoutTests(unittest.TestCase):
     def test_standardized_six_line_layout(self):
         s = CARD.read_text()
-        # One field per line, in order: producer -, name, (vintage),
-        # subregion/region, country, metadata ("Cellar: X").
+        # One field per line, in order: producer -, name, (vintage) $price,
+        # subregion/region/country as one flowing line, metadata ("Cellar: X").
         for token in (
             "producer: String", "wineName: String", "vintage: String",
             "subregion: String? = null", "region: String? = null", "country: String? = null",
             'text = "$it -"', 'text = "($it)"',
-            'listOfNotNull(valid(subregion), valid(region)).joinToString(", ")',
+            'listOfNotNull(valid(subregion), valid(region), valid(country)).joinToString(", ")',
         ):
             self.assertIn(token, s)
         # Blank fields omit their line: no fixed spacers between lines,
@@ -37,23 +37,31 @@ class CardLayoutTests(unittest.TestCase):
         # separates the primary block from the details.
         self.assertIn("FontStyle.Italic", s)
         self.assertIn("Spacer(Modifier.height(3.dp))", s)
-        vintage_block = s.split("valid(vintage)?.let {", 1)[1].split("val place", 1)[0]
+        vintage_block = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
         self.assertIn("color = MaterialTheme.colorScheme.onSurfaceVariant", vintage_block)
-        # Geography lines (place + country) are italic too, like vintage:
-        # exactly three italic secondary lines on the card.
+        # Geography (one flowing line) is italic too, like vintage/price:
+        # exactly three italic secondary text styles on the card.
         self.assertEqual(s.count("copy(fontStyle = FontStyle.Italic)"), 3)
 
-    def test_cellar_count_line_anchors_to_card_bottom(self):
+    def test_cellar_count_line_shares_its_line_with_the_caret(self):
         s = CARD.read_text()
-        # The metadata line is NOT part of the flowing text column; it is
-        # rendered after the header row (the card's bottom row, above the
-        # optional date row), so it sits in the same spot regardless of
-        # which lines above it are populated.
+        # The metadata line ("Cellar: X") must NOT be bottom-anchored or
+        # forced onto a line of its own: it renders in a row directly
+        # after the header row, weighted text on the left and the expand
+        # caret sharing the same line at the right end. (The old
+        # bottom-anchored line sat below a header row whose height the
+        # rack-icon/rating/caret stack could inflate, leaving dead
+        # space between the geography and the count.)
         text_col = s.split("verticalArrangement = Arrangement.spacedBy(2.dp)", 1)[1].split("if (trailingAction", 1)[0]
         self.assertNotIn("text = compactMetadata", text_col)
-        bottom = s.split("if (compactMetadata.isNotBlank())", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
+        bottom = s.split("if (compactMetadata.isNotBlank() || details != null)", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
         self.assertIn("text = compactMetadata", bottom)
         self.assertIn("padding(start = 17.dp", bottom)
+        self.assertIn("Modifier.weight(1f)", bottom)
+        # The caret lives on this shared line, not in the trailing stack.
+        self.assertIn("Icons.Default.ExpandMore", bottom)
+        header = s.split("if (trailingAction != null", 1)[1].split("if (compactMetadata.isNotBlank() || details != null)", 1)[0]
+        self.assertNotIn("Icons.Default.ExpandMore", header)
 
 
     def test_call_sites_pass_structured_fields(self):

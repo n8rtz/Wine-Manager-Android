@@ -85,10 +85,9 @@ internal fun RackQuickAddButton(
         modifier = Modifier
             .size(width = 44.dp, height = 40.dp)
             // The glyph (which carries its own plus badge) is centred in
-            // this button, so it sits over the expand caret in the WineCard
-            // trailing column below it (both are centred in that column);
+            // this button at the top of the WineCard trailing column;
             // the upward shift lifts it away from the rating number now
-            // sitting between the button and the caret.
+            // sitting below the button in that column.
             .offset(y = (-8).dp)
             .semantics {
                 contentDescription = if (automaticNewAddition) "Add wine to another rack" else "Choose wine racks"

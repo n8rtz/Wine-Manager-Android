@@ -66,7 +66,7 @@ fun WineCard(
     val stripeColor = wineTypeColor(type)
     // The rating no longer rides along in this left-hand metadata line: it is
     // shown as a bare number in the trailing column, between the add-to-rack
-    // button and the expand caret (see below).
+    // button (see below).
     val compactMetadata = metadata
 
     Card(
@@ -85,7 +85,8 @@ fun WineCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 12.dp, end = 10.dp, top = 10.dp,
+                        bottom = if (compactMetadata.isNotBlank() || details != null) 0.dp else 10.dp),
                 // Top-anchored so the trailing stack (add-to-rack icon
                 // first) starts at the same spot regardless of how tall
                 // the text column or rating box makes the card.
@@ -101,7 +102,8 @@ fun WineCard(
                     //   (Vintage)   $Price
                     //   Subregion, Region, Country (one flowing line,
                     //   wrapping only when it has to)
-                    //   metadata (e.g. "Cellar: X")
+                    //   metadata (e.g. "Cellar: X")  + expand caret at the
+                    //   right end of the same line (rendered below the row)
                     // Styling hierarchy: the eye lands on the producer
                     // (largest, bold, full-contrast) and the wine name
                     // (next size down, semibold) first; vintage, place
@@ -184,9 +186,8 @@ fun WineCard(
                     ) {
                         trailingAction?.invoke()
                         run {
-                            // Bare number (no star) in a bordered box centred
-                            // between the add-to-rack button above and the
-                            // expand caret below. The box is filled with the
+                            // Bare number (no star) in a bordered box
+                            // under the add-to-rack button. The box is filled with the
                             // colour assigned to the rating (see
                             // ratingColor); for a rating range it is an
                             // ombre from the lower bound's colour (left) to
@@ -243,38 +244,51 @@ fun WineCard(
                                 )
                             }
                         }
-                        if (details != null) {
-                            Box(
-                                modifier = Modifier.size(48.dp).offset(y = 4.dp).clip(CircleShape).clickable {
-                                    if (onExpandToggle != null) onExpandToggle.invoke() else internalExpanded = !internalExpanded
-                                },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = if (expanded) "Collapse wine" else "Expand wine",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
                 }
             }
 
-            // The counting line ("Cellar: X" / price) is anchored to the
-            // bottom of the card: it always sits in the same spot (just
-            // above the date row when there is one), no matter which of
-            // the lines above it are populated on a given wine.
-            if (compactMetadata.isNotBlank()) {
-                Text(
-                    text = compactMetadata,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // The counting line ("Cellar: X") follows the geography
+            // directly — it is NOT anchored to the bottom of the card,
+            // and it shares its line with the expand caret at the right
+            // end. (It used to sit below the whole header row, whose
+            // height is set by the taller of the text column and the
+            // rack-icon/rating stack; that left a band of dead space
+            // between the geography and the count whenever the stack
+            // was the taller side.)
+            if (compactMetadata.isNotBlank() || details != null) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 17.dp, end = 10.dp, bottom = if (dateAdded.isNullOrBlank()) 10.dp else 4.dp)
-                )
+                        .padding(start = 17.dp, end = 10.dp, bottom = if (dateAdded.isNullOrBlank()) 6.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (compactMetadata.isNotBlank()) {
+                        Text(
+                            text = compactMetadata,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    if (details != null) {
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(CircleShape).clickable {
+                                if (onExpandToggle != null) onExpandToggle.invoke() else internalExpanded = !internalExpanded
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (expanded) "Collapse wine" else "Expand wine",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
 
             if (!dateAdded.isNullOrBlank()) {
