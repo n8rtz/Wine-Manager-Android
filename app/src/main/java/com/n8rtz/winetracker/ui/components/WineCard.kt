@@ -65,8 +65,8 @@ fun WineCard(
     }
     val stripeColor = wineTypeColor(type)
     // The rating no longer rides along in this left-hand metadata line: it is
-    // shown as a bare number in the trailing column, between the add-to-rack
-    // button (see below).
+    // shown as a bare number in the right rail, centred between the
+    // add-to-rack button above it and the expand caret below it.
     val compactMetadata = metadata
 
     Card(
@@ -85,11 +85,13 @@ fun WineCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth()
+                    .height(IntrinsicSize.Max)
                     .padding(start = 12.dp, end = 10.dp, top = 10.dp,
-                        bottom = if (compactMetadata.isNotBlank() || details != null) 0.dp else 10.dp),
-                // Top-anchored so the trailing stack (add-to-rack icon
-                // first) starts at the same spot regardless of how tall
-                // the text column or rating box makes the card.
+                        bottom = if (dateAdded.isNullOrBlank()) 10.dp else 4.dp),
+                // The right rail spans the row's full height (set by the
+                // text column): add-to-rack pinned to its top, the expand
+                // caret to its bottom, and the rating centred between
+                // them, however tall the card grows for a given wine.
                 verticalAlignment = Alignment.Top
             ) {
                 Column(
@@ -102,8 +104,8 @@ fun WineCard(
                     //   (Vintage)   $Price
                     //   Subregion, Region, Country (one flowing line,
                     //   wrapping only when it has to)
-                    //   metadata (e.g. "Cellar: X")  + expand caret at the
-                    //   right end of the same line (rendered below the row)
+                    //   metadata (e.g. "Cellar: X")  — sharing its line
+                    //   with the expand caret at the right rail's bottom
                     // Styling hierarchy: the eye lands on the producer
                     // (largest, bold, full-contrast) and the wine name
                     // (next size down, semibold) first; vintage, place
@@ -170,122 +172,120 @@ fun WineCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    // The counting line ("Cellar: X") follows the
+                    // geography directly on a 48dp line whose centre the
+                    // right rail's bottom caret aligns with — the count
+                    // and the caret share the line, and neither is pushed
+                    // down by the rail's height.
+                    if (compactMetadata.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = compactMetadata,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else if (details != null) {
+                        // Keep a caret line even with no count to show.
+                        Spacer(Modifier.height(48.dp))
+                    }
                 }
                 if (trailingAction != null || details != null || !rating.isNullOrBlank()) {
-                    // End-anchored, top-anchored: every child right-aligns
-                    // to the card edge, so the add-to-rack icon sits in
-                    // the same spot on every card whether there is no
-                    // rating, a single score, or a wide score range from
-                    // several reviews — a wide range box simply grows
-                    // leftward from the same right edge instead of
-                    // re-centring (and shifting) the icon, and never
-                    // overflows the card.
+                    // Full-height right rail, right-aligned to the card
+                    // edge: the add-to-rack icon is pinned to the top in
+                    // the same spot on every card (a wide rating-range
+                    // box simply grows leftward from the same edge), the
+                    // expand caret sits at the bottom on the counting
+                    // line's centre, and equal weighted spacers centre
+                    // the rating box in the space between the two — so
+                    // it stays midway as the card's height changes per
+                    // wine.
                     Column(
-                        modifier = Modifier.offset(y = 6.dp),
+                        modifier = Modifier.fillMaxHeight(),
                         horizontalAlignment = Alignment.End
                     ) {
-                        trailingAction?.invoke()
-                        run {
-                            // Bare number (no star) in a bordered box
-                            // under the add-to-rack button. The box is filled with the
-                            // colour assigned to the rating (see
-                            // ratingColor); for a rating range it is an
-                            // ombre from the lower bound's colour (left) to
-                            // the upper bound's colour (right). Wines with
-                            // no rating show "NR" on a plain grey fill.
-                            val rated = !rating.isNullOrBlank()
-                            val ratingText = rating?.takeIf { it.isNotBlank() } ?: "NR"
-                            val ratingValues = if (rated) {
-                                ratingText.split("-").mapNotNull { it.trim().toIntOrNull() }
-                            } else {
-                                emptyList()
-                            }
-                            val ratingShape = RoundedCornerShape(6.dp)
-                            Box(
-                                modifier = Modifier
-                                    .padding(vertical = 2.dp)
-                                    .clip(ratingShape)
-                                    .then(
-                                        if (ratingValues.size >= 2) {
-                                            // Keep each bound's colour solid
-                                            // across its own side of the box and
-                                            // confine the blend to a narrow
-                                            // band in the centre, rather than
-                                            // washing the whole box out with a
-                                            // full-width transition.
-                                            val lowerColor = ratingColor(ratingValues.first())
-                                            val upperColor = ratingColor(ratingValues.last())
-                                            Modifier.background(
-                                                Brush.horizontalGradient(
-                                                    0.0f to lowerColor,
-                                                    0.42f to lowerColor,
-                                                    0.58f to upperColor,
-                                                    1.0f to upperColor
-                                                )
-                                            )
-                                        } else if (ratingValues.size == 1) {
-                                            Modifier.background(ratingColor(ratingValues.first()))
-                                        } else if (!rated) {
-                                            Modifier.background(Color(0xFF9E9E9E))
-                                        } else {
-                                            Modifier.background(MaterialTheme.colorScheme.primary)
-                                        }
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    .semantics { contentDescription = if (rated) "Rating $ratingText" else "Not rated" },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = ratingText,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1
-                                )
-                            }
+                        trailingAction?.let { action ->
+                            Column(
+                                modifier = Modifier.offset(y = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) { action() }
                         }
-                    }
-                }
-            }
-
-            // The counting line ("Cellar: X") follows the geography
-            // directly — it is NOT anchored to the bottom of the card,
-            // and it shares its line with the expand caret at the right
-            // end. (It used to sit below the whole header row, whose
-            // height is set by the taller of the text column and the
-            // rack-icon/rating stack; that left a band of dead space
-            // between the geography and the count whenever the stack
-            // was the taller side.)
-            if (compactMetadata.isNotBlank() || details != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 17.dp, end = 10.dp, bottom = if (dateAdded.isNullOrBlank()) 6.dp else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (compactMetadata.isNotBlank()) {
-                        Text(
-                            text = compactMetadata,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (details != null) {
+                        // Equal weighted spacers centre the rating in
+                        // the space BETWEEN the rack icon above and the
+                        // caret below (not necessarily the card's own
+                        // centre), and keep it there as the card's
+                        // height changes from wine to wine.
+                        if (details != null) Spacer(Modifier.weight(1f))
+                        // Bare number (no star) in a bordered box. The
+                        // box is filled with the colour assigned to the
+                        // rating (see ratingColor); for a rating range
+                        // it is an ombre from the lower bound's colour
+                        // (left) to the upper bound's colour (right),
+                        // each bound solid across its own side with the
+                        // blend confined to a narrow centre band. Wines
+                        // with no rating show "NR" on a plain grey fill.
+                        val rated = !rating.isNullOrBlank()
+                        val ratingText = rating?.takeIf { it.isNotBlank() } ?: "NR"
+                        val ratingValues = if (rated) {
+                            ratingText.split("-").mapNotNull { it.trim().toIntOrNull() }
+                        } else {
+                            emptyList()
+                        }
+                        val ratingShape = RoundedCornerShape(6.dp)
                         Box(
-                            modifier = Modifier.size(48.dp).clip(CircleShape).clickable {
-                                if (onExpandToggle != null) onExpandToggle.invoke() else internalExpanded = !internalExpanded
-                            },
+                            modifier = Modifier
+                                .padding(vertical = 2.dp)
+                                .clip(ratingShape)
+                                .then(
+                                    if (ratingValues.size >= 2) {
+                                        val lowerColor = ratingColor(ratingValues.first())
+                                        val upperColor = ratingColor(ratingValues.last())
+                                        Modifier.background(
+                                            Brush.horizontalGradient(
+                                                0.0f to lowerColor,
+                                                0.42f to lowerColor,
+                                                0.58f to upperColor,
+                                                1.0f to upperColor
+                                            )
+                                        )
+                                    } else if (ratingValues.size == 1) {
+                                        Modifier.background(ratingColor(ratingValues.first()))
+                                    } else if (!rated) {
+                                        Modifier.background(Color(0xFF9E9E9E))
+                                    } else {
+                                        Modifier.background(MaterialTheme.colorScheme.primary)
+                                    }
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .semantics { contentDescription = if (rated) "Rating $ratingText" else "Not rated" },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (expanded) "Collapse wine" else "Expand wine",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Text(
+                                text = ratingText,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
                             )
+                        }
+                        if (details != null) {
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape).clickable {
+                                    if (onExpandToggle != null) onExpandToggle.invoke() else internalExpanded = !internalExpanded
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = if (expanded) "Collapse wine" else "Expand wine",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

@@ -46,22 +46,35 @@ class CardLayoutTests(unittest.TestCase):
     def test_cellar_count_line_shares_its_line_with_the_caret(self):
         s = CARD.read_text()
         # The metadata line ("Cellar: X") must NOT be bottom-anchored or
-        # forced onto a line of its own: it renders in a row directly
-        # after the header row, weighted text on the left and the expand
-        # caret sharing the same line at the right end. (The old
-        # bottom-anchored line sat below a header row whose height the
-        # rack-icon/rating/caret stack could inflate, leaving dead
-        # space between the geography and the count.)
+        # forced onto a line of its own below the header row: it lives in
+        # the text column on a 48dp line, and the expand caret sits at
+        # the bottom of the full-height right rail on the same line's
+        # centre. (The old bottom-anchored line sat below a header row
+        # whose height the rack-icon/rating/caret stack could inflate,
+        # leaving dead space between the geography and the count.)
         text_col = s.split("verticalArrangement = Arrangement.spacedBy(2.dp)", 1)[1].split("if (trailingAction", 1)[0]
-        self.assertNotIn("text = compactMetadata", text_col)
-        bottom = s.split("if (compactMetadata.isNotBlank() || details != null)", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
-        self.assertIn("text = compactMetadata", bottom)
-        self.assertIn("padding(start = 17.dp", bottom)
-        self.assertIn("Modifier.weight(1f)", bottom)
-        # The caret lives on this shared line, not in the trailing stack.
-        self.assertIn("Icons.Default.ExpandMore", bottom)
-        header = s.split("if (trailingAction != null", 1)[1].split("if (compactMetadata.isNotBlank() || details != null)", 1)[0]
-        self.assertNotIn("Icons.Default.ExpandMore", header)
+        self.assertIn("text = compactMetadata", text_col)
+        self.assertIn("Modifier.fillMaxWidth().height(48.dp)", text_col)
+        rail = s.split("if (trailingAction != null", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
+        self.assertIn("Icons.Default.ExpandMore", rail)
+        self.assertIn("Modifier.fillMaxHeight()", rail)
+
+    def test_rating_centered_between_rack_icon_and_caret(self):
+        s = CARD.read_text()
+        # The rating is centred BETWEEN the two right-side features —
+        # equal weighted spacers above and below it in the rail column —
+        # not pinned under the rack icon and not merely centred on the
+        # card's own height, so it stays midway as card height varies.
+        rail = s.split("if (trailingAction != null", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
+        self.assertEqual(rail.count("Spacer(Modifier.weight(1f))"), 2)
+        rating_at = rail.index('contentDescription = if (rated) "Rating $ratingText"')
+        first_spacer = rail.index("Spacer(Modifier.weight(1f))")
+        last_spacer = rail.rindex("Spacer(Modifier.weight(1f))")
+        self.assertLess(first_spacer, rating_at)
+        self.assertLess(rating_at, last_spacer)
+        # Rack icon above the first spacer; caret below the second.
+        self.assertLess(rail.index("trailingAction?.let"), first_spacer)
+        self.assertLess(last_spacer, rail.index("Icons.Default.ExpandMore"))
 
 
     def test_call_sites_pass_structured_fields(self):
