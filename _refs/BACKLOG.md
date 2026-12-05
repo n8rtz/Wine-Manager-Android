@@ -6,7 +6,7 @@
 
 ## How to use (rules for humans and AI agents)
 1. **One list.** Log new wishes, bugs, decisions and cleanup items here — not in new files.
-2. **Wishes:** `W-nnn`, next free number **W-069**. Use *Goal / UI-Trigger / Location / Status*. UI styling rules are in `ARCHIVE.md` (W-001–W-003, W-007, W-008, W-024).
+2. **Wishes:** `W-nnn`, next free number **W-070**. Use *Goal / UI-Trigger / Location / Status*. UI styling rules are in `ARCHIVE.md` (W-001–W-003, W-007, W-008, W-024).
 3. **Bugs:** `Bug-nnn`, next free number **Bug-031**. Add new bugs at the top of *Active bugs* using the template below. Be concise and note the technical root cause if known. Do **not** fix a logged bug unless asked to “fix Bug-nnn”.
 4. **Don’t silently edit other entries.** Change an entry’s *status* freely; don’t rewrite or delete its description unless asked.
 5. **When something ships:** move the entry to `ARCHIVE.md` (Part A for wishes, Part B for bugs), add a line to `CHANGELOG.md` under `[Unreleased]`, and update `THINGS_TO_CHECK.md` if it needs a manual check.
@@ -97,6 +97,7 @@ Every earlier logged bug has been resolved (see `ARCHIVE.md` Part B). Bug-005 an
 | 13 | W-066 | Ratings dot plot (Fed-style): one dot per wine, coloured by wine type | M | Open — logged only; do not implement yet | TBD |
 | 14 | W-067 | Global fragment search: tokenised, cross-field, typo-tolerant wine search (Cellar first) | M | Implemented — Android build/device check pending | TBD |
 | 15 | W-068 | Welcome tour overlays for new users (feature coach marks: aroma wheel, chips, pinch-resize, racks…) | L | Open — logged only; do not implement yet | TBD |
+| 16 | W-069 | Cellar-card drinking-window presentation redesign (current scale is not user-friendly) | M | Open — deferred by owner 2026-11-06; not a quick fix, design first | TBD |
 
 *(W-017, W-018 and W-031 were never written down in the original lists.)*
 *(W-060 was logged 2026-11-04, W-061 on 2026-11-05, and W-062 on 2026-11-07 at the owner's request; W-063 (smart label-edge auto-crop) was parked by owner decision 2026-11-07; ranks 8–11 are placeholders until the owner re-ranks them.)*
@@ -409,6 +410,14 @@ Every earlier logged bug has been resolved (see `ARCHIVE.md` Part B). Bug-005 an
   5. **Copy & design pass:** one sentence per stop, verb-first ("Pinch a chip to size it by intensity"); visual style follows existing floating surfaces (surface @ ~92% alpha, 4dp elevation).
 * **Open decisions for implementation time:** tour length (all stops at once vs per-screen mini-tours triggered on first visit to each screen — the latter is likely better), whether steps are interactive ("try it: long-press this chip") or passive, demo data vs gating on real content, and whether existing installs (owner) see it once or only via Replay.
 * **Owner instruction:** Record this feature only. Do not build it until the owner asks to work on W-068.
+
+### 16. W-069 — Cellar-card drinking-window presentation redesign *(logged 2026-11-06)*
+**Complexity:** M (shared `WineCard` component; no schema change expected) · **Status:** Open — deferred by owner; do not implement yet
+* **Goal:** The drinking window on cellar cards is not presented in a user-friendly way. Redesign how a wine's window (and where "now" falls in it) is communicated so a user can tell at a glance whether a bottle is not yet ready, in its window, or past it — without having to decode the current graphic.
+* **UI-Trigger / Location:** Cellar cards (`ui/components/WineCard.kt`, `DrinkingWindowScale`), fed by `CellarScreen.kt` from the stored window or the W-050 estimator.
+* **Current state (why it's unfriendly):** a passive three-segment bar (young / in-window / past colours) with a position dot for the current year, "Drink" label on the left, current year on the right, and start/end years underneath. Nothing says in words what the dot's position means, the three segments don't map obviously onto the start–end span, and an estimated window looks identical to a user-entered one.
+* **Scope notes for design time:** decide the replacement presentation (e.g. plain-language status text such as "Drink now · until 2029" / "Ready in 2 yrs" / "Past peak", possibly with a simpler progress treatment); keep it compact enough for the shared card (Cellar, rack-detail list, Rankings, Notes all render `WineCard`); distinguish estimated vs entered windows if shown; handle NV/no-window wines (nothing shown today — keep or improve deliberately).
+* **Owner instruction (2026-11-06):** raised as item 5 of the task-39 batch and explicitly deferred in the same message — "we will work on later (not a quick fix)". Items 1–4 and 6 of that batch shipped as `6f97de2`; this entry is the tracking record for item 5. Record only — do not build until the owner asks to work on W-069.
 
 ---
 
