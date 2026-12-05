@@ -150,8 +150,8 @@ fun WineCard(
                     ) {
                         Text(
                             text = "(${validVintage ?: "---"})",
-                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Black
                         )
                     }
                     // Breathing room under the vintage line before the

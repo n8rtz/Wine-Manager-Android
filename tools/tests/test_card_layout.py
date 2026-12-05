@@ -38,10 +38,14 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("FontStyle.Italic", s)
         self.assertIn("Spacer(Modifier.height(3.dp))", s)
         vintage_block = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
-        self.assertIn("color = MaterialTheme.colorScheme.onSurfaceVariant", vintage_block)
-        # Geography (one flowing line) is italic too, like vintage/price:
-        # exactly three italic secondary text styles on the card.
-        self.assertEqual(s.count("copy(fontStyle = FontStyle.Italic)"), 3)
+        # The vintage is deliberately NOT part of the italic muted tier:
+        # it is slightly larger (bodyMedium), upright and black.
+        self.assertIn("typography.bodyMedium", vintage_block)
+        self.assertIn("color = Color.Black", vintage_block)
+        self.assertNotIn("FontStyle.Italic", vintage_block)
+        # Geography and the price remain italic muted: exactly two
+        # italic secondary text styles on the card.
+        self.assertEqual(s.count("copy(fontStyle = FontStyle.Italic)"), 2)
 
     def test_cellar_count_line_shares_its_line_with_the_caret(self):
         s = CARD.read_text()
