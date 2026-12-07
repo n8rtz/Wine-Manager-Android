@@ -267,26 +267,23 @@ fun WineCard(
                     // the same spot on every card (a wide rating-range
                     // box simply grows leftward from the same edge), the
                     // expand caret sits at the bottom on the counting
-                    // line's centre, and equal weighted spacers centre
-                    // the rating box in the space between the two — so
-                    // it stays midway as the card's height changes per
-                    // wine.
-                    Column(
-                        modifier = Modifier.fillMaxHeight(),
-                        horizontalAlignment = Alignment.End
-                    ) {
+                    // line's centre, and the rating box is aligned to
+                    // the rail's centre (offset a few dp toward the
+                    // rack icon, whose centre sits closer to the top
+                    // edge than the caret's does to the bottom — so
+                    // the rating lands midway BETWEEN the two features,
+                    // and stays there as the card's height changes).
+                    // NOTE: no Modifier.weight anywhere in this rail —
+                    // weighted children crash under the parent row's
+                    // IntrinsicSize.Max sizing at first composition.
+                    // Alignment does the same job safely.
+                    Box(modifier = Modifier.fillMaxHeight()) {
                         trailingAction?.let { action ->
                             Column(
-                                modifier = Modifier.offset(y = 6.dp),
+                                modifier = Modifier.align(Alignment.TopEnd).offset(y = 6.dp),
                                 horizontalAlignment = Alignment.End
                             ) { action() }
                         }
-                        // Equal weighted spacers centre the rating in
-                        // the space BETWEEN the rack icon above and the
-                        // caret below (not necessarily the card's own
-                        // centre), and keep it there as the card's
-                        // height changes from wine to wine.
-                        if (details != null) Spacer(Modifier.weight(1f))
                         // Bare number (no star) in a bordered box. The
                         // box is filled with the colour assigned to the
                         // rating (see ratingColor); for a rating range
@@ -305,6 +302,8 @@ fun WineCard(
                         val ratingShape = RoundedCornerShape(6.dp)
                         Box(
                             modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .offset(y = (-3).dp)
                                 .padding(vertical = 2.dp)
                                 .clip(ratingShape)
                                 .then(
@@ -340,9 +339,8 @@ fun WineCard(
                             )
                         }
                         if (details != null) {
-                            Spacer(Modifier.weight(1f))
                             Box(
-                                modifier = Modifier.size(48.dp).clip(CircleShape).clickable {
+                                modifier = Modifier.align(Alignment.BottomEnd).size(48.dp).clip(CircleShape).clickable {
                                     if (onExpandToggle != null) onExpandToggle.invoke() else internalExpanded = !internalExpanded
                                 },
                                 contentAlignment = Alignment.Center

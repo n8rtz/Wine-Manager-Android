@@ -121,20 +121,19 @@ class CardLayoutTests(unittest.TestCase):
 
     def test_rating_centered_between_rack_icon_and_caret(self):
         s = CARD.read_text()
-        # The rating is centred BETWEEN the two right-side features —
-        # equal weighted spacers above and below it in the rail column —
-        # not pinned under the rack icon and not merely centred on the
-        # card's own height, so it stays midway as card height varies.
+        # The rating is centred BETWEEN the two right-side features:
+        # rack icon aligned to the rail's top, caret to its bottom, and
+        # the rating to its centre (with a small offset toward the rack
+        # icon, whose centre sits nearer the card edge). Alignment is
+        # used, NOT weighted spacers — weights crash under the parent
+        # row's IntrinsicSize.Max sizing at first composition.
         rail = s.split("if (trailingAction != null", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
-        self.assertEqual(rail.count("Spacer(Modifier.weight(1f))"), 2)
-        rating_at = rail.index('contentDescription = if (rated) "Rating $ratingText"')
-        first_spacer = rail.index("Spacer(Modifier.weight(1f))")
-        last_spacer = rail.rindex("Spacer(Modifier.weight(1f))")
-        self.assertLess(first_spacer, rating_at)
-        self.assertLess(rating_at, last_spacer)
-        # Rack icon above the first spacer; caret below the second.
-        self.assertLess(rail.index("trailingAction?.let"), first_spacer)
-        self.assertLess(last_spacer, rail.index("Icons.Default.ExpandMore"))
+        self.assertIn(".align(Alignment.TopEnd)", rail)
+        self.assertIn(".align(Alignment.CenterEnd)", rail)
+        self.assertIn(".align(Alignment.BottomEnd)", rail)
+        self.assertNotIn("Modifier.weight(1f)", rail)
+        self.assertLess(rail.index("trailingAction?.let"), rail.index('contentDescription = if (rated) "Rating $ratingText"'))
+        self.assertLess(rail.index('contentDescription = if (rated) "Rating $ratingText"'), rail.index("Icons.Default.ExpandMore"))
 
 
     def test_call_sites_pass_structured_fields(self):
