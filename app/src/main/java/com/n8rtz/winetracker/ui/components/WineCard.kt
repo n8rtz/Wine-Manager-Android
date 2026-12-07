@@ -205,7 +205,7 @@ fun WineCard(
                                 Text(
                                     text = androidx.compose.ui.text.buildAnnotatedString {
                                         append(identityText)
-                                        append("  ")
+                                        append(" ")
                                         withStyle(
                                             vintageStyle.copy(
                                                 color = MaterialTheme.colorScheme.onSurface

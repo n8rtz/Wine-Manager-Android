@@ -345,22 +345,25 @@ fun WineEditScreen(
                         }
                     }
 
-                    // Region Dropdown
-                    if (availableRegions.isNotEmpty()) {
-                        var regionExpanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(
-                            expanded = regionExpanded,
-                            onExpandedChange = { regionExpanded = !regionExpanded },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                value = selectedRegion,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Region") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = regionExpanded) },
-                                modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                            )
+                    // Region: always shown and editable, even when
+                    // the wine has none yet or the gazetteer has no
+                    // suggestions for its country (previously the field
+                    // vanished entirely in those cases, so a region
+                    // could never be added while editing).
+                    var regionExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(
+                        expanded = regionExpanded,
+                        onExpandedChange = { regionExpanded = !regionExpanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = selectedRegion,
+                            onValueChange = { selectedRegion = it },
+                            label = { Text("Region") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = regionExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true)
+                        )
+                        if (availableRegions.isNotEmpty()) {
                             ExposedDropdownMenu(
                                 expanded = regionExpanded,
                                 onDismissRequest = { regionExpanded = false },
@@ -382,22 +385,23 @@ fun WineEditScreen(
                         }
                     }
 
-                    // Appellation Dropdown
-                    if (availableAppellations.isNotEmpty()) {
-                        var appellationExpanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(
-                            expanded = appellationExpanded,
-                            onExpandedChange = { appellationExpanded = !appellationExpanded },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                value = selectedAppellation,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Appellation") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appellationExpanded) },
-                                modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                            )
+                    // Appellation (subregion): always shown and
+                    // editable, like Region above — suggestions only
+                    // appear when the gazetteer knows the region.
+                    var appellationExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(
+                        expanded = appellationExpanded,
+                        onExpandedChange = { appellationExpanded = !appellationExpanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = selectedAppellation,
+                            onValueChange = { selectedAppellation = it },
+                            label = { Text("Appellation") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appellationExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true)
+                        )
+                        if (availableAppellations.isNotEmpty()) {
                             ExposedDropdownMenu(
                                 expanded = appellationExpanded,
                                 onDismissRequest = { appellationExpanded = false },
