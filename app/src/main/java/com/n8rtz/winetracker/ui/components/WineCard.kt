@@ -79,8 +79,12 @@ fun WineCard(
     val hasRail = trailingAction != null || details != null || !rating.isNullOrBlank()
     val railReservedWidth = when {
         !hasRail -> 0.dp
-        (rating ?: "").contains('-') -> 76.dp
-        else -> 56.dp
+        (rating ?: "").contains('-') -> 72.dp
+        // Just past the widest rail element (the 48dp caret / ~46dp
+        // NR box) with a small gap — a wider reserve was stealing the
+        // last few dp that let a word like "Fosses" stay on the line
+        // above (device-noted).
+        else -> 52.dp
     }
 
     Card(
@@ -127,7 +131,7 @@ fun WineCard(
                         value?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                     // The vintage joins the wine-name line when the
                     // name is short enough for both to sit comfortably
-                    // side by side (measured, with a 10dp gap and 16dp
+                    // side by side (measured, with a 10dp gap and 6dp
                     // of breathing room to spare); otherwise the
                     // vintage drops to its own line as before. A wine
                     // with no vintage holds the slot with a (---)
@@ -179,7 +183,12 @@ fun WineCard(
                                 vintageLabel, vintageStyle,
                                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = Int.MAX_VALUE)
                             ).size.width
-                            val gapAndComfortPx = with(LocalDensity.current) { 26.dp.roundToPx() }
+                            // 10dp visual gap + only 6dp of spare
+                            // room required: the earlier 26dp total
+                            // was too conservative and pushed vintages
+                            // that visibly fit onto their own line
+                            // (device-noted).
+                            val gapAndComfortPx = with(LocalDensity.current) { 16.dp.roundToPx() }
                             val naturalName = textMeasurer.measure(
                                 identityText, producerStyle,
                                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)

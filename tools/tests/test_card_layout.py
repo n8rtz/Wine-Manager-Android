@@ -111,7 +111,10 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("naturalName.getLineRight(naturalName.lineCount - 1)", s)
         self.assertIn("val fitsOnNameLine = lastLineWidthPx + vintageWidth +", s)
         self.assertIn("gapAndComfortPx <= constraints.maxWidth", s)
-        self.assertIn("with(LocalDensity.current) { 26.dp.roundToPx() }", s)
+        self.assertIn("with(LocalDensity.current) { 16.dp.roundToPx() }", s)
+        # Right-rail reserve kept tight (52dp single / 72dp range) so
+        # the text column keeps the last few dp that decide wraps.
+        self.assertIn("else -> 52.dp", s)
         self.assertIn("if (fitsOnNameLine) {", s)
         self.assertIn("buildAnnotatedString", s)
         self.assertIn("append(wineNameValue)", s)
