@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -158,8 +159,9 @@ fun WineCard(
                                 vintageLabel, vintageStyle,
                                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = Int.MAX_VALUE)
                             ).size.width
+                            val gapAndComfortPx = with(LocalDensity.current) { 26.dp.roundToPx() }
                             val fitsOnNameLine = nameWidth + vintageWidth +
-                                26.dp.roundToPx() <= constraints.maxWidth
+                                gapAndComfortPx <= constraints.maxWidth
                             if (fitsOnNameLine) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(text = wineNameValue, style = nameStyle)

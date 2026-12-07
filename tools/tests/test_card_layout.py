@@ -95,7 +95,8 @@ class CardLayoutTests(unittest.TestCase):
         # spare; otherwise it stacks on its own line as before.
         self.assertIn("rememberTextMeasurer()", s)
         self.assertIn("val fitsOnNameLine = nameWidth + vintageWidth +", s)
-        self.assertIn("26.dp.roundToPx() <= constraints.maxWidth", s)
+        self.assertIn("gapAndComfortPx <= constraints.maxWidth", s)
+        self.assertIn("with(LocalDensity.current) { 26.dp.roundToPx() }", s)
         self.assertIn("if (fitsOnNameLine) {", s)
 
     def test_missing_vintage_shows_placeholder(self):
