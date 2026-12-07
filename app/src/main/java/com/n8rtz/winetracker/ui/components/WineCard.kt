@@ -74,17 +74,21 @@ fun WineCard(
     // The right rail overlays the header (see below) instead of taking
     // part in an intrinsic-sized row — intrinsic measurement crashes
     // on the BoxWithConstraints used for the short-name vintage fit.
-    // A fixed width is reserved for it: wider when the rating is a
-    // range ("88-93") than for a single score / "NR".
+    // The width reserved for the rail is the MEASURED width of the
+    // rating box (its bold text plus 16dp of box padding), floored at
+    // 52dp for the 48dp caret / rack button and plus a 6dp gap: a
+    // fixed guess under-reserved wide ranges like "88-100" and the
+    // geography text wrapped underneath the rating box (device-noted).
     val hasRail = trailingAction != null || details != null || !rating.isNullOrBlank()
-    val railReservedWidth = when {
-        !hasRail -> 0.dp
-        (rating ?: "").contains('-') -> 72.dp
-        // Just past the widest rail element (the 48dp caret / ~46dp
-        // NR box) with a small gap — a wider reserve was stealing the
-        // last few dp that let a word like "Fosses" stay on the line
-        // above (device-noted).
-        else -> 52.dp
+    val railReservedWidth = if (!hasRail) 0.dp else {
+        val ratingBoxText = rating?.takeIf { it.isNotBlank() } ?: "NR"
+        val ratingBoxWidth = with(LocalDensity.current) {
+            textMeasurer.measure(
+                ratingBoxText,
+                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            ).size.width.toDp()
+        } + 16.dp
+        maxOf(52.dp, ratingBoxWidth + 6.dp)
     }
 
     Card(

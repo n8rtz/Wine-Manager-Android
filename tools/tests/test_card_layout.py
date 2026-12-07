@@ -112,9 +112,11 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("val fitsOnNameLine = lastLineWidthPx + vintageWidth +", s)
         self.assertIn("gapAndComfortPx <= constraints.maxWidth", s)
         self.assertIn("with(LocalDensity.current) { 16.dp.roundToPx() }", s)
-        # Right-rail reserve kept tight (52dp single / 72dp range) so
-        # the text column keeps the last few dp that decide wraps.
-        self.assertIn("else -> 52.dp", s)
+        # Right-rail reserve is the MEASURED rating-box width (floored
+        # at 52dp for the caret/rack button), so wide ranges like
+        # "88-100" can't underlap the geography text.
+        self.assertIn("maxOf(52.dp, ratingBoxWidth + 6.dp)", s)
+        self.assertIn('val ratingBoxText = rating?.takeIf { it.isNotBlank() } ?: "NR"', s)
         self.assertIn("if (fitsOnNameLine) {", s)
         self.assertIn("buildAnnotatedString", s)
         self.assertIn("append(wineNameValue)", s)
