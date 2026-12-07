@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
@@ -19,10 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +50,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.n8rtz.winetracker.data.repository.WineRepository
 import com.n8rtz.winetracker.data.local.HsvColor
+import com.n8rtz.winetracker.data.local.matchesWineSearch
 import com.n8rtz.winetracker.ui.components.DefaultColorField
 import com.n8rtz.winetracker.scanner.LabelScanState
+import com.n8rtz.winetracker.scanner.ScanTimerSettings
+import com.n8rtz.winetracker.scanner.WineNameDesignationSettings
 import com.n8rtz.winetracker.scanner.AddWineDraft
 import com.n8rtz.winetracker.scanner.AddWineDraftStore
 import com.n8rtz.winetracker.scanner.isBusy
@@ -55,11 +62,14 @@ import com.n8rtz.winetracker.scanner.scanProgressFraction
 import com.n8rtz.winetracker.scanner.scanStepLabel
 import com.n8rtz.winetracker.scanner.WineLabelFraming
 import com.n8rtz.winetracker.ui.components.LabelScanCameraPreview
+import com.n8rtz.winetracker.ui.components.UnsavedChangesDialog
 import com.n8rtz.winetracker.viewmodels.WineViewModel
 import com.n8rtz.winetracker.viewmodels.ScannerViewModel
 import java.util.Calendar
 import com.yourapp.wine.capture.ScanReport
 import com.yourapp.wine.fill.FieldId
+import com.yourapp.wine.merge.TextNorm
+import com.yourapp.wine.ocr.TokenRecord
 import com.yourapp.wine.ui.ScanFormState
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -77,8 +87,11 @@ fun AddWineScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     val formScrollState = rememberScrollState()
     val labelScanState by scannerViewModel.labelScanState.collectAsState()
+    // Developer option (Settings): time the whole label recognition.
+    val showScanTimer = ScanTimerSettings.isEnabled(context)
     val allDefinitions by viewModel.allDefinitions.collectAsState(initial = emptyList())
     var cameraPermissionGranted by remember {
         mutableStateOf(
@@ -155,6 +168,10 @@ fun AddWineScreen(
 
     var scanForm by remember { mutableStateOf(initialDraft.formState()) }
     var lastScanReport by remember { mutableStateOf<ScanReport?>(null) }
+    // OCR lines the last scan did not assign to any field; offered as
+    // one-tap additions under the wine name (see UnassignedLineChips).
+    var unassignedLines by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showScanTimingsPopup by remember { mutableStateOf(false) }
     var lastScanId by remember { mutableStateOf(0L) }
     // Camera-first screen: ask once ever, so re-entering Add Wine never re-prompts.
     LaunchedEffect(Unit) {
@@ -196,6 +213,14 @@ fun AddWineScreen(
             selectedCountry, selectedRegion, selectedAppellation,
             scanForm.fields.filterValues { it.edited }.keys)
     }
+    // Same unsaved-changes prompt as the other editors: leaving with a
+    // changed form asks first. "Save" keeps the auto-saved draft for next
+    // time; "Don't save" clears it.
+    var showUnsavedChangesDialog by remember { mutableStateOf(false) }
+    fun requestClose() {
+        if (currentDraft() != initialDraft) showUnsavedChangesDialog = true else onClose()
+    }
+    BackHandler(onBack = ::requestClose)
     SideEffect { if (keepDraft) draftStore.save(currentDraft()) }
     val clearField: (FieldId) -> Unit = { field ->
         scanForm = scanForm.clearSuggestion(field, lastScanReport?.fill, formValues(), currentYear)
@@ -217,6 +242,18 @@ fun AddWineScreen(
             Icon(Icons.Default.Close, contentDescription = "Clear ${field.name.lowercase().replace('_', ' ')}")
         }
     }
+    // After a field's X is used, the smoothed candidates the pipeline
+    // detected but didn't choose become one-tap chips under that field
+    // (choices are computed by clearSuggestion; selectChoice applies one).
+    val scanChoiceChips: @Composable (FieldId) -> Unit = { field ->
+        val review = scanForm.fields.getValue(field)
+        if (review.clearedByUser && review.value.isBlank() && review.choices.isNotEmpty()) {
+            ScanAlternativeChips(review.choices.map { it.value }) { value ->
+                scanForm = scanForm.selectChoice(field, value)
+                syncFormToInputs()
+            }
+        }
+    }
     LaunchedEffect(cameraPermissionGranted) {
         if (cameraPermissionGranted) {
             focusManager.clearFocus()
@@ -227,6 +264,7 @@ fun AddWineScreen(
     // Separated from the dismissal above so interrupting the animation loses nothing.
     LaunchedEffect(lastScanId) {
         if (lastScanId != 0L) {
+            if (showScanTimer) showScanTimingsPopup = true
             scaffoldState.bottomSheetState.expand()
             formScrollState.scrollTo(0)
         }
@@ -248,7 +286,13 @@ fun AddWineScreen(
         val review = labelScanState as? LabelScanState.Review ?: return@LaunchedEffect
         val values = mapOf(FieldId.PRODUCER to maker, FieldId.WINE_NAME to name, FieldId.VINTAGE to vintage,
             FieldId.COUNTRY to selectedCountry, FieldId.REGION to selectedRegion, FieldId.SUBREGION to selectedAppellation)
-        scanForm = scanForm.apply(review.result.fill, values)
+        // Naming scheme (Settings): append a detected designation phrase
+        // (e.g. Gran Reserva) to the suggested wine name before the form
+        // applies it, so it lands as an ordinary scanner suggestion.
+        val formFill = WineNameDesignationSettings.appendDetectedDesignation(
+            review.result.fill, review.result.tokens.map { it.textRaw },
+            WineNameDesignationSettings.isEnabled(context), WineNameDesignationSettings.designations(context))
+        scanForm = scanForm.apply(formFill, values)
         maker = scanForm.fields.getValue(FieldId.PRODUCER).value
         name = scanForm.fields.getValue(FieldId.WINE_NAME).value
         vintage = scanForm.fields.getValue(FieldId.VINTAGE).value
@@ -256,6 +300,9 @@ fun AddWineScreen(
         selectedRegion = scanForm.fields.getValue(FieldId.REGION).value
         selectedAppellation = scanForm.fields.getValue(FieldId.SUBREGION).value
         lastScanReport = review.result
+        // Whatever the scan read but assigned nowhere becomes one-tap
+        // additions under the wine name.
+        unassignedLines = unassignedOcrLines(review.result.tokens, scanForm.fields.values.map { it.value })
         scanHint = if (review.result.fill.fields.values.all { it.state == com.yourapp.wine.fill.UiState.RED })
             review.result.fill.overallHint ?: "Could not read the label — retake or enter details manually" else null
         // Acknowledge the result even if the draft backup fails: a stuck Review bricks the
@@ -314,7 +361,7 @@ fun AddWineScreen(
         sheetPeekHeight = drawerPeekHeight,
         sheetDragHandle = { DrawerHandleCard() },
         sheetContent = {
-            if (showDrawerProgress) DrawerScanProgress(labelScanState)
+            if (showDrawerProgress) DrawerScanProgress(labelScanState, showScanTimer)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -330,6 +377,80 @@ fun AddWineScreen(
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
+                    )
+                }
+                if (showScanTimer) lastScanReport?.let { report ->
+                    Text(
+                        "Recognition took ${ScanTimerSettings.formatDuration(report.elapsedMs)}",
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (showScanTimingsPopup && showScanTimer) lastScanReport?.let { report ->
+                    val stageLines = report.diagnostics.stages.map { timing ->
+                        scanStageLabel(timing.stage) to timing.ms
+                    }
+                    val detailLines = report.diagnostics.detailStages.map { timing ->
+                        scanStageLabel(timing.stage) to timing.ms
+                    }
+                    val shareText = buildString {
+                        appendLine("Label recognition time")
+                        report.diagnostics.stages.forEach { timing ->
+                            appendLine("${scanStageLabel(timing.stage)}: ${ScanTimerSettings.formatDurationWithMs(timing.ms)}")
+                            if (timing.stage == com.yourapp.wine.diagnostics.ScanStage.FILL) {
+                                detailLines.forEach { (label, ms) ->
+                                    appendLine("  $label: ${ScanTimerSettings.formatDurationWithMs(ms)}")
+                                }
+                            }
+                        }
+                        if (stageLines.isNotEmpty()) appendLine("—")
+                        appendLine("Total: ${ScanTimerSettings.formatDurationWithMs(report.elapsedMs)}")
+                    }.trimEnd()
+                    AlertDialog(
+                        onDismissRequest = { showScanTimingsPopup = false },
+                        title = { Text("Recognition time") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                report.diagnostics.stages.forEach { timing ->
+                                    Row(Modifier.fillMaxWidth()) {
+                                        Text(scanStageLabel(timing.stage), style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f))
+                                        Text(ScanTimerSettings.formatDurationWithMs(timing.ms),
+                                            style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    if (timing.stage == com.yourapp.wine.diagnostics.ScanStage.FILL) {
+                                        detailLines.forEach { (label, ms) ->
+                                            Row(Modifier.fillMaxWidth().padding(start = 16.dp)) {
+                                                Text(label, style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.weight(1f))
+                                                Text(ScanTimerSettings.formatDurationWithMs(ms),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (stageLines.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                Row(Modifier.fillMaxWidth()) {
+                                    Text("Total", style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text(ScanTimerSettings.formatDurationWithMs(report.elapsedMs),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(shareText))
+                                showScanTimingsPopup = false
+                            }) { Text("Copy to clipboard") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showScanTimingsPopup = false }) { Text("Close") }
+                        }
                     )
                 }
 
@@ -355,7 +476,7 @@ fun AddWineScreen(
                         modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true)
                     )
                     
-                    val filteredDefs = allDefinitions.filter { it.maker.contains(maker, ignoreCase = true) }.distinctBy { it.maker }
+                    val filteredDefs = allDefinitions.filter { matchesWineSearch(maker, it.maker) }.distinctBy { it.maker }
                     if (maker.isNotEmpty() && filteredDefs.isNotEmpty()) {
                         ExposedDropdownMenu(
                             expanded = producerSearchExpanded, 
@@ -384,6 +505,8 @@ fun AddWineScreen(
                     }
                 }
 
+
+                scanChoiceChips(FieldId.PRODUCER)
 
                 // Autocomplete Wine Name Search
                 var nameSearchExpanded by remember(lastScanId) { mutableStateOf(false) }
@@ -446,6 +569,16 @@ fun AddWineScreen(
                     }
                 }
 
+                // One-tap additions: lines the scan read but assigned to
+                // no field (e.g. a designation). Tapping appends the line
+                // to the wine name and removes its chip.
+                scanChoiceChips(FieldId.WINE_NAME)
+                UnassignedLineChips(unassignedLines) { line ->
+                    val appended = if (name.isBlank()) line else "$name $line"
+                    name = appended
+                    scanForm = scanForm.edit(FieldId.WINE_NAME, appended)
+                    unassignedLines = unassignedLines - line
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Vintage Dropdown
@@ -514,6 +647,36 @@ fun AddWineScreen(
                 }
 
 
+                // Quantity sits with the headline fields, not buried
+                // under Geography: stepper buttons flank the editable
+                // count, clamped to 1..999 (a blank field saves as 1).
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val quantityValue = quantity.toIntOrNull() ?: 1
+                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { quantity = (quantityValue - 1).coerceAtLeast(1).toString() },
+                            enabled = quantityValue > 1,
+                            modifier = Modifier.size(36.dp)
+                        ) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity") }
+                        OutlinedTextField(
+                            value = quantity,
+                            onValueChange = { quantity = it.filter { character -> character.isDigit() }.take(3) },
+                            label = { Text("Qty") },
+                            modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true
+                        )
+                        IconButton(
+                            onClick = { quantity = (quantityValue + 1).coerceAtMost(999).toString() },
+                            modifier = Modifier.size(36.dp)
+                        ) { Icon(Icons.Default.Add, contentDescription = "Increase quantity") }
+                    }
+                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+
+                scanChoiceChips(FieldId.VINTAGE)
+
                 // Cascading Geography Section
                 Text("Geography", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
 
@@ -558,6 +721,8 @@ fun AddWineScreen(
                 }
 
 
+                scanChoiceChips(FieldId.COUNTRY)
+
                 // Region stays visible and editable even when the fixture gazetteer has no suggestions.
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
 
@@ -598,7 +763,7 @@ fun AddWineScreen(
                             }
                         }
                     }
-
+                    scanChoiceChips(FieldId.REGION)
                 }
 
                 if(selectedAppellation.isNotBlank() && selectedRegion.isBlank()) {
@@ -640,12 +805,7 @@ fun AddWineScreen(
                             }
                         }
                     }
-
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    OutlinedTextField(value = quantity, onValueChange = { quantity = it }, label = { Text("Quantity") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    scanChoiceChips(FieldId.SUBREGION)
                 }
 
                 Text("Drinking Window (Optional)", style = MaterialTheme.typography.titleSmall)
@@ -744,6 +904,10 @@ fun AddWineScreen(
                 holdConsumed = false
                 holdRequestId = requestId
                 holdPhotoPath = photoFile.absolutePath
+                // Start recognizing speculatively behind the confirm
+                // screen; retaking cancels it. The timer still starts
+                // at confirmation.
+                scannerViewModel.onLabelPhotoTaken(requestId, photoFile)
             },
             onShutter = requestScan,
             onGallery = {
@@ -773,7 +937,26 @@ fun AddWineScreen(
             onRetryCamera = { cameraError = null; scanHint = null; cameraMountKey++ },
             onAllowCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
             onEnterManually = { scope.launch { scaffoldState.bottomSheetState.expand() } },
-            onClose = onClose
+            onClose = ::requestClose
+        )
+    }
+
+    if (showUnsavedChangesDialog) {
+        UnsavedChangesDialog(
+            text = "You have unsaved changes to this wine. Save them before leaving?",
+            onSave = {
+                // The draft is already auto-saved as you type; keeping it
+                // is the save.
+                showUnsavedChangesDialog = false
+                onClose()
+            },
+            onDiscard = {
+                showUnsavedChangesDialog = false
+                keepDraft = false
+                draftStore.clear()
+                onClose()
+            },
+            onCancel = { showUnsavedChangesDialog = false }
         )
     }
 }
@@ -802,16 +985,42 @@ private fun DrawerHandleCard() {
 
 /** Loading bar plus one-line status, sized to fit the progress peek exactly. */
 @Composable
-private fun DrawerScanProgress(scanState: LabelScanState) {
+private fun DrawerScanProgress(scanState: LabelScanState, showTimer: Boolean = false) {
     val message = scanState.scanStepLabel ?: return
     val progress = scanState.scanProgressFraction
     val animated by animateFloatAsState(targetValue = progress ?: 0f, label = "labelScanProgress")
+    // Developer-option timer: whole recognition, from shutter/import to
+    // the finished result. Ticks live here; the final total is the
+    // report's own elapsedMs, shown next to the form.
+    val startedMs = when (scanState) {
+        is LabelScanState.CapturingPhoto -> scanState.shutterMs
+        is LabelScanState.ImportingPhoto -> scanState.startedMs
+        is LabelScanState.Processing -> scanState.shutterMs
+        else -> null
+    }
+    var nowMs by remember(startedMs) { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(showTimer, startedMs) {
+        if (showTimer && startedMs != null) {
+            while (true) {
+                nowMs = android.os.SystemClock.elapsedRealtime()
+                delay(100)
+            }
+        }
+    }
     Column(modifier = Modifier.fillMaxWidth().height(DRAWER_PROGRESS_HEIGHT).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.Center) {
         if (progress == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         else LinearProgressIndicator(progress = { animated }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        Text(message, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(message, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f))
+            if (showTimer && startedMs != null) {
+                Text(ScanTimerSettings.formatDuration(nowMs - startedMs),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -862,7 +1071,11 @@ private fun AddWineCameraLayer(
             frozenPath != null -> AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(File(frozenPath))
-                    .crossfade(true)
+                    // Display-only decode: the recognition pipeline
+                    // reads the file itself, so bounding the bitmap to
+                    // screen size and skipping the crossfade only makes
+                    // the confirm still appear sooner after the shutter.
+                    .size(1600)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .diskCachePolicy(CachePolicy.DISABLED)
                     .build(),
@@ -990,6 +1203,118 @@ private fun AddWineCameraLayer(
                         Spacer(Modifier.size(56.dp))
                     }
                 }
+            }
+        }
+    }
+}
+
+/** User-facing names for the scan pipeline stages shown in the recognition-time popup. */
+private fun scanStageLabel(stage: com.yourapp.wine.diagnostics.ScanStage): String = when (stage) {
+    com.yourapp.wine.diagnostics.ScanStage.CAPTURE -> "Photo capture"
+    com.yourapp.wine.diagnostics.ScanStage.IMPORT -> "Photo import"
+    com.yourapp.wine.diagnostics.ScanStage.INITIALIZE -> "Reader setup"
+    com.yourapp.wine.diagnostics.ScanStage.WAIT_FOR_SLOT -> "Waiting for scanner"
+    com.yourapp.wine.diagnostics.ScanStage.NATIVE_LOAD -> "Native load"
+    com.yourapp.wine.diagnostics.ScanStage.DECODE -> "Photo decode"
+    com.yourapp.wine.diagnostics.ScanStage.QUALITY -> "Photo quality check"
+    com.yourapp.wine.diagnostics.ScanStage.LOCALIZE -> "Label localization"
+    com.yourapp.wine.diagnostics.ScanStage.WARP -> "Label straightening"
+    com.yourapp.wine.diagnostics.ScanStage.OCR -> "Text reading (OCR)"
+    com.yourapp.wine.diagnostics.ScanStage.GLINER -> "Label understanding (GLiNER)"
+    com.yourapp.wine.diagnostics.ScanStage.FILL -> "Filling in details"
+    com.yourapp.wine.diagnostics.ScanStage.KB_OPEN -> "Knowledge base load"
+    com.yourapp.wine.diagnostics.ScanStage.GAZETTEER_OPEN -> "Producer gazetteer load"
+    com.yourapp.wine.diagnostics.ScanStage.BASE_FILL -> "Base field fill"
+    com.yourapp.wine.diagnostics.ScanStage.EVIDENCE -> "Evidence & spatial analysis"
+    com.yourapp.wine.diagnostics.ScanStage.FIELD_DECISIONS -> "GLiNER field decisions"
+    com.yourapp.wine.diagnostics.ScanStage.EVIDENCE_SETUP -> "Evidence setup (indexes)"
+    com.yourapp.wine.diagnostics.ScanStage.PRODUCER_LOOKUPS -> "Producer/wine lookups (in evidence)"
+    com.yourapp.wine.diagnostics.ScanStage.EVIDENCE_EXTRACT -> "Evidence extraction (in evidence)"
+    com.yourapp.wine.diagnostics.ScanStage.EVIDENCE_HYBRID -> "Evidence hybrid merge (in evidence)"
+    com.yourapp.wine.diagnostics.ScanStage.SPATIAL_TAIL -> "Spatial phrases & tail (in evidence)"
+    com.yourapp.wine.diagnostics.ScanStage.PRODUCER_REPAIR -> "Producer repair (in evidence)"
+    com.yourapp.wine.diagnostics.ScanStage.WARM_SESSION -> "Reader pickup"
+    com.yourapp.wine.diagnostics.ScanStage.FIELD_ADAPTER -> "Field mapping"
+}
+
+/**
+ * OCR lines the scan did not use for any field, offered as one-tap
+ * additions to the wine name. A line counts as used when a field value
+ * contains it, it contains a field value, or most of its words appear
+ * in the field values. Letter-less, very short and paragraph-length
+ * lines are not name fragments and are never offered.
+ */
+internal fun unassignedOcrLines(tokens: List<TokenRecord>, fieldValues: Collection<String>): List<String> {
+    val fieldNorms = fieldValues.map { TextNorm.normalize(it) }.filter { it.isNotEmpty() }
+    val usedWords = fieldNorms.flatMap { it.split(' ') }.filter { it.isNotEmpty() }.toSet()
+    val seen = mutableSetOf<String>()
+    return tokens.map { it.textRaw.trim().replace(Regex("\\s+"), " ") }
+        .filter { it.length in 3..40 && it.any { c -> c.isLetter() } }
+        .filter { line ->
+            val norm = TextNorm.normalize(line)
+            if (norm.isEmpty() || !seen.add(norm)) return@filter false
+            if (fieldNorms.any { it.contains(norm) || norm.contains(it) }) return@filter false
+            val words = norm.split(' ').filter { it.isNotEmpty() }
+            words.isEmpty() || words.count { it in usedWords }.toFloat() / words.size < 0.6f
+        }
+}
+
+/**
+ * One-tap alternatives offered after a scanned field is cleared: the
+ * values the pipeline detected but ranked below the cleared suggestion.
+ * Tapping one fills the field with it.
+ */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ScanAlternativeChips(values: List<String>, onPick: (String) -> Unit) {
+    if (values.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Also detected — tap to use",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            values.forEach { value ->
+                InputChip(
+                    selected = false,
+                    onClick = { onPick(value) },
+                    label = { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                )
+            }
+        }
+    }
+}
+
+/** Chips for [unassignedOcrLines]; capped at two lines' worth, each tap consumes its chip. */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun UnassignedLineChips(lines: List<String>, onPick: (String) -> Unit) {
+    if (lines.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Also seen on the label — tap to add to the wine name",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            lines.forEach { line ->
+                InputChip(
+                    selected = false,
+                    onClick = { onPick(line) },
+                    label = { Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                )
             }
         }
     }

@@ -151,6 +151,15 @@ class WineRepository(
         }
     }
 
+    /** Remove one bottle from a cellar row (undo of [addBottleToStock]); quantity never goes below zero. */
+    suspend fun removeBottleFromStock(bottleId: Long) {
+        database.withTransaction {
+            val bottle = inventoryDao.getBottleById(bottleId) ?: return@withTransaction
+            if (bottle.status != BottleStatus.IN_CELLAR) return@withTransaction
+            inventoryDao.updateBottle(bottle.copy(quantity = (bottle.quantity - 1).coerceAtLeast(0)))
+        }
+    }
+
     suspend fun updateWine(definition: WineDefinition, bottle: WineBottle) {
         database.withTransaction {
             wineDao.updateDefinition(definition)
@@ -359,6 +368,18 @@ class WineRepository(
 
     suspend fun deleteWine(bottleId: Long) {
         inventoryDao.deleteBottle(bottleId)
+    }
+
+    /**
+     * Removes the bottle from the cellar AND deletes all of its tasting
+     * notes, which also removes the wine from Tasting Notes and Rankings
+     * (both are built from tasting notes). Consumption history is kept.
+     */
+    suspend fun deleteWineEverywhere(bottleId: Long, definitionId: Long, vintage: String) {
+        database.withTransaction {
+            inventoryDao.deleteBottle(bottleId)
+            tastingNoteDao.deleteNotesForWine(definitionId, vintage)
+        }
     }
 
     suspend fun clearAllTables() {
