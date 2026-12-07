@@ -97,10 +97,14 @@ class CardLayoutTests(unittest.TestCase):
         # texts fit the column width with a gap + breathing room to
         # spare; otherwise it stacks on its own line as before.
         self.assertIn("rememberTextMeasurer()", s)
-        self.assertIn("val fitsOnNameLine = nameWidth + vintageWidth +", s)
+        # Measured WRAPPED: the name's last line must leave room, so
+        # multi-line names with a short final line also qualify.
+        self.assertIn("wrappedName.getLineRight(wrappedName.lineCount - 1)", s)
+        self.assertIn("val fitsOnNameLine = lastLineWidthPx + vintageWidth +", s)
         self.assertIn("gapAndComfortPx <= constraints.maxWidth", s)
         self.assertIn("with(LocalDensity.current) { 26.dp.roundToPx() }", s)
         self.assertIn("if (fitsOnNameLine) {", s)
+        self.assertIn("Row(verticalAlignment = Alignment.Bottom)", s)
 
     def test_missing_vintage_shows_placeholder(self):
         s = CARD.read_text()

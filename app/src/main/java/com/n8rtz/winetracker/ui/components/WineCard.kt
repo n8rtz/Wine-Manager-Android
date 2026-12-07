@@ -155,20 +155,32 @@ fun WineCard(
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             // Measured directly (no remember): this
                             // sits inside a lazy-list item whose inputs
-                            // change as rows are recycled.
-                            val nameWidth = textMeasurer.measure(
-                                wineNameValue, nameStyle,
-                                constraints = androidx.compose.ui.unit.Constraints(maxWidth = Int.MAX_VALUE)
-                            ).size.width
+                            // change as rows are recycled. The name is
+                            // measured WRAPPED at the width it will
+                            // actually get (column minus vintage and
+                            // gap), and the vintage joins it if the
+                            // name's LAST line still leaves comfortable
+                            // room — so a two-line name whose second
+                            // line is short ("…Gran / Reserva") still
+                            // qualifies, not just one-line names.
                             val vintageWidth = textMeasurer.measure(
                                 vintageLabel, vintageStyle,
                                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = Int.MAX_VALUE)
                             ).size.width
                             val gapAndComfortPx = with(LocalDensity.current) { 26.dp.roundToPx() }
-                            val fitsOnNameLine = nameWidth + vintageWidth +
+                            val nameAvailablePx = (constraints.maxWidth - vintageWidth - gapAndComfortPx).coerceAtLeast(0)
+                            val wrappedName = textMeasurer.measure(
+                                wineNameValue, nameStyle,
+                                constraints = androidx.compose.ui.unit.Constraints(maxWidth = nameAvailablePx)
+                            )
+                            val lastLineWidthPx = if (wrappedName.lineCount > 0)
+                                wrappedName.getLineRight(wrappedName.lineCount - 1) else 0f
+                            val fitsOnNameLine = lastLineWidthPx + vintageWidth +
                                 gapAndComfortPx <= constraints.maxWidth
                             if (fitsOnNameLine) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                // Bottom-aligned so the vintage sits on
+                                // the name's last line when it wraps.
+                                Row(verticalAlignment = Alignment.Bottom) {
                                     Text(text = wineNameValue, style = nameStyle)
                                     Spacer(Modifier.width(10.dp))
                                     Text(
