@@ -105,6 +105,11 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("with(LocalDensity.current) { 26.dp.roundToPx() }", s)
         self.assertIn("if (fitsOnNameLine) {", s)
         self.assertIn("Row(verticalAlignment = Alignment.Bottom)", s)
+        # The name must be weighted in that row, or the row measures it
+        # at full width first and squeezes the vintage into a sliver
+        # that wraps character-by-character (device-proven).
+        self.assertIn("Text(text = wineNameValue, style = nameStyle, modifier = Modifier.weight(1f))", s)
+        self.assertIn("softWrap = false", s)
 
     def test_missing_vintage_shows_placeholder(self):
         s = CARD.read_text()

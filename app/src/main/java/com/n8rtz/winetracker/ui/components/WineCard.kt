@@ -181,12 +181,23 @@ fun WineCard(
                                 // Bottom-aligned so the vintage sits on
                                 // the name's last line when it wraps.
                                 Row(verticalAlignment = Alignment.Bottom) {
-                                    Text(text = wineNameValue, style = nameStyle)
+                                    // weight(1f) is essential: without it
+                                    // the row measures the name at full
+                                    // width first and the vintage is left
+                                    // a sliver to wrap character-by-
+                                    // character in. Weighted, the name
+                                    // wraps in the space remaining after
+                                    // the vintage's width is reserved —
+                                    // exactly the width the fit check
+                                    // measured it at.
+                                    Text(text = wineNameValue, style = nameStyle, modifier = Modifier.weight(1f))
                                     Spacer(Modifier.width(10.dp))
                                     Text(
                                         text = vintageLabel,
                                         style = vintageStyle,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             } else {
