@@ -151,7 +151,9 @@ fun WineCard(
                         Text(
                             text = "(${validVintage ?: "---"})",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.Black
+                            // Same colour as the producer and wine name
+                            // above (the theme content colour they inherit).
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     // Breathing room under the vintage line before the

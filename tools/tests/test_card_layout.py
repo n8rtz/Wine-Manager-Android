@@ -39,9 +39,10 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("Spacer(Modifier.height(3.dp))", s)
         vintage_block = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
         # The vintage is deliberately NOT part of the italic muted tier:
-        # it is slightly larger (bodyMedium), upright and black.
+        # it is slightly larger (bodyMedium), upright, and in the same
+        # colour as the producer and wine name (theme onSurface).
         self.assertIn("typography.bodyMedium", vintage_block)
-        self.assertIn("color = Color.Black", vintage_block)
+        self.assertIn("color = MaterialTheme.colorScheme.onSurface", vintage_block)
         self.assertNotIn("FontStyle.Italic", vintage_block)
         # Geography and the price remain italic muted: exactly two
         # italic secondary text styles on the card.
