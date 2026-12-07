@@ -104,7 +104,7 @@ fun WineCard(
             Box(
                 modifier = Modifier.fillMaxWidth()
                     .padding(start = 12.dp, end = 10.dp, top = 10.dp,
-                        bottom = 4.dp)
+                        bottom = 2.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(end = railReservedWidth),
@@ -260,7 +260,7 @@ fun WineCard(
                         )
                     }
                     // The counting line ("Cellar: X") follows the
-                    // geography on a 40dp line whose centre the right
+                    // geography on a 36dp line whose centre the right
                     // rail's bottom caret aligns with (within a few dp —
                     // the caret keeps its 48dp tap target) — the count
                     // and the caret share the line, and neither is pushed
@@ -271,7 +271,7 @@ fun WineCard(
                     // the vintage line.
                     if (compactMetadata.isNotBlank() || shownPrice != null) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(40.dp),
+                            modifier = Modifier.fillMaxWidth().height(36.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (compactMetadata.isNotBlank()) {
@@ -303,7 +303,7 @@ fun WineCard(
                         }
                     } else if (details != null) {
                         // Keep a caret line even with no count to show.
-                        Spacer(Modifier.height(40.dp))
+                        Spacer(Modifier.height(36.dp))
                     }
                 }
                 if (trailingAction != null || details != null || !rating.isNullOrBlank()) {
@@ -312,23 +312,27 @@ fun WineCard(
                     // the same spot on every card (a wide rating-range
                     // box simply grows leftward from the same edge), the
                     // expand caret sits at the bottom on the counting
-                    // line's centre, and the rating box is aligned to
-                    // the rail's centre (offset a few dp toward the
-                    // rack icon, whose centre sits closer to the top
-                    // edge than the caret's does to the bottom — so
-                    // the rating lands midway BETWEEN the two features,
-                    // and stays there as the card's height changes).
-                    // The rail overlays the full header height via
-                    // matchParentSize (it does not affect the header's
-                    // measured size); its children are placed purely by
-                    // alignment — top, centre, bottom.
-                    Box(modifier = Modifier.matchParentSize()) {
+                    // line's centre, and the rating box floats between
+                    // them on equal weighted spacers, so it is the same
+                    // distance from the rack button's bottom edge as
+                    // from the caret's top edge, whatever the card's
+                    // height. The rail overlays the full header height
+                    // via matchParentSize (it does not affect the
+                    // header's measured size).
+                    Column(
+                        modifier = Modifier.matchParentSize(),
+                        horizontalAlignment = Alignment.End
+                    ) {
                         trailingAction?.let { action ->
                             Column(
-                                modifier = Modifier.align(Alignment.TopEnd).offset(y = 6.dp),
+                                modifier = Modifier.offset(y = 6.dp),
                                 horizontalAlignment = Alignment.End
                             ) { action() }
                         }
+                        // Equal gaps above and below the rating: it is
+                        // centred between the rack button's bottom edge
+                        // and the caret's top edge, by construction.
+                        if (details != null) Spacer(Modifier.weight(1f))
                         // Bare number (no star) in a bordered box. The
                         // box is filled with the colour assigned to the
                         // rating (see ratingColor); for a rating range
@@ -347,8 +351,6 @@ fun WineCard(
                         val ratingShape = RoundedCornerShape(6.dp)
                         Box(
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .offset(y = (-3).dp)
                                 .padding(vertical = 2.dp)
                                 .clip(ratingShape)
                                 .then(
@@ -384,8 +386,9 @@ fun WineCard(
                             )
                         }
                         if (details != null) {
+                            Spacer(Modifier.weight(1f))
                             Box(
-                                modifier = Modifier.align(Alignment.BottomEnd).size(48.dp).clip(CircleShape).clickable {
+                                modifier = Modifier.size(48.dp).clip(CircleShape).clickable {
                                     if (onExpandToggle != null) onExpandToggle.invoke() else internalExpanded = !internalExpanded
                                 },
                                 contentAlignment = Alignment.Center

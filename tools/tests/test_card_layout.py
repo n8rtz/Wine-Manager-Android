@@ -64,7 +64,7 @@ class CardLayoutTests(unittest.TestCase):
         # leaving dead space between the geography and the count.)
         text_col = s.split("verticalArrangement = Arrangement.spacedBy(2.dp)", 1)[1].split("if (trailingAction", 1)[0]
         self.assertIn("text = compactMetadata", text_col)
-        self.assertIn("Modifier.fillMaxWidth().height(40.dp)", text_col)
+        self.assertIn("Modifier.fillMaxWidth().height(36.dp)", text_col)
         rail = s.split("if (trailingAction != null", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
         self.assertIn("Icons.Default.ExpandMore", rail)
         self.assertIn("Modifier.matchParentSize()", rail)
@@ -76,12 +76,12 @@ class CardLayoutTests(unittest.TestCase):
         s = CARD.read_text()
         # Vintage -> geography gap is opened up with an 8dp spacer (plus
         # the column's 2dp either side), matching the ~12dp the centred
-        # count text gets above it in its 40dp line; the space under the
-        # count line is kept small (40dp line, 4dp card-bottom padding).
+        # count text gets above it in its 36dp line; the space under the
+        # count line is kept small (36dp line, 2dp card-bottom padding).
         vintage_line = s.split("val validVintage = valid(vintage)", 1)[1].split("val place", 1)[0]
         self.assertIn("Spacer(Modifier.height(8.dp))", vintage_line)
-        self.assertIn("Modifier.fillMaxWidth().height(40.dp)", s)
-        self.assertIn("bottom = 4.dp)", s)
+        self.assertIn("Modifier.fillMaxWidth().height(36.dp)", s)
+        self.assertIn("bottom = 2.dp)", s)
         self.assertNotIn("height(48.dp)", s.split("text = compactMetadata", 1)[0].rsplit("val place", 1)[-1])
 
     def test_us_states_abbreviated_on_cards(self):
@@ -141,20 +141,21 @@ class CardLayoutTests(unittest.TestCase):
 
     def test_rating_centered_between_rack_icon_and_caret(self):
         s = CARD.read_text()
-        # The rating is centred BETWEEN the two right-side features:
-        # rack icon aligned to the rail's top, caret to its bottom, and
-        # the rating to its centre (with a small offset toward the rack
-        # icon, whose centre sits nearer the card edge). Alignment is
-        # used, NOT weighted spacers — weights crash under the parent
-        # row's IntrinsicSize.Max sizing at first composition.
+        # The rating is centred BETWEEN the two right-side features in
+        # the gap sense: equal weighted spacers above and below it, so
+        # its distance from the rack button's bottom edge equals its
+        # distance from the caret's top edge, at any card height. (Not
+        # merely aligned to the rail's own centre, which drifted it
+        # toward the rack button — device-noted.) Weights are safe
+        # here ONLY because no intrinsic sizing remains above the rail.
         rail = s.split("if (trailingAction != null", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
-        self.assertIn(".align(Alignment.TopEnd)", rail)
-        self.assertIn(".align(Alignment.CenterEnd)", rail)
-        self.assertIn(".align(Alignment.BottomEnd)", rail)
-        self.assertNotIn("Modifier.weight(1f)", rail)
-        self.assertLess(rail.index("trailingAction?.let"), rail.index('contentDescription = if (rated) "Rating $ratingText"'))
-        self.assertLess(rail.index('contentDescription = if (rated) "Rating $ratingText"'), rail.index("Icons.Default.ExpandMore"))
-
+        self.assertEqual(rail.count("Spacer(Modifier.weight(1f))"), 2)
+        self.assertIn("Modifier.matchParentSize()", rail)
+        rating_at = rail.index('contentDescription = if (rated) "Rating $ratingText"')
+        self.assertLess(rail.index("trailingAction?.let"), rail.index("Spacer(Modifier.weight(1f))"))
+        self.assertLess(rating_at, rail.rindex("Spacer(Modifier.weight(1f))"))
+        self.assertLess(rail.rindex("Spacer(Modifier.weight(1f))"), rail.index("Icons.Default.ExpandMore"))
+        self.assertNotIn("IntrinsicSize.Max", s)
 
     def test_call_sites_pass_structured_fields(self):
         for rel in (
@@ -178,7 +179,7 @@ class CardLayoutTests(unittest.TestCase):
         # (which grows leftward from the same right edge rather than
         # shifting the icon or clipping). The text column reserves a
         # wider rail width for ranges so they never underlap the text.
-        self.assertIn(".align(Alignment.TopEnd)", s)
+        self.assertIn("trailingAction?.let { action ->", s)
         self.assertIn("railReservedWidth", s)
         self.assertIn("if (trailingAction != null", s)
         self.assertNotIn("wrapContentWidth", s)
