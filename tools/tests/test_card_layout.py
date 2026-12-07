@@ -17,7 +17,7 @@ class CardLayoutTests(unittest.TestCase):
             "producer: String", "wineName: String", "vintage: String",
             "subregion: String? = null", "region: String? = null", "country: String? = null",
             'text = "$it -"', '"(${validVintage ?: "---"})"',
-            'listOfNotNull(valid(subregion), valid(region), valid(country)).joinToString(", ")',
+            'listOfNotNull(valid(subregion), valid(region), valid(country))',
         ):
             self.assertIn(token, s)
         # Blank fields omit their line: no fixed spacers between lines,
@@ -75,6 +75,18 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("Modifier.fillMaxWidth().height(40.dp)", s)
         self.assertIn("bottom = 4.dp)", s)
         self.assertNotIn("height(48.dp)", s.split("text = compactMetadata", 1)[0].rsplit("val place", 1)[-1])
+
+    def test_us_states_abbreviated_on_cards(self):
+        s = CARD.read_text()
+        # US wines show 2-letter state codes in the geography line;
+        # the mapping covers all states + DC and is gated on a US
+        # country so non-US places are never rewritten.
+        for pair in ('"Pennsylvania" to "PA"', '"California" to "CA"', '"New York" to "NY"',
+                     '"West Virginia" to "WV"', '"District of Columbia" to "DC"'):
+            self.assertIn(pair, s)
+        self.assertIn("abbreviateUsStates(it, valid(country))", s)
+        self.assertIn('"united states"', s)
+        self.assertIn("sortedByDescending { it.key.length }", s)
 
     def test_missing_vintage_shows_placeholder(self):
         s = CARD.read_text()

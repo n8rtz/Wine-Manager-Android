@@ -165,7 +165,10 @@ fun WineCard(
                     // One flowing geography line: Subregion, Region,
                     // Country — commas between, wrapping as needed
                     // instead of one line per field.
-                    val place = listOfNotNull(valid(subregion), valid(region), valid(country)).joinToString(", ")
+                    // US state names show as their 2-letter codes
+                    // ("Poconos, Pennsylvania" -> "Poconos, PA").
+                    val place = listOfNotNull(valid(subregion), valid(region), valid(country))
+                        .joinToString(", ") { abbreviateUsStates(it, valid(country)) }
                     if (place.isNotBlank()) {
                         Text(
                             text = place,
@@ -370,6 +373,39 @@ fun WineCard(
 private fun formatCardPrice(price: Double): String =
     if (price % 1.0 == 0.0) "$${price.toInt()}"
     else "$${String.format(java.util.Locale.US, "%.2f", price)}"
+
+/** Full US state (and DC) names -> their 2-letter postal codes. */
+private val US_STATE_CODES = mapOf(
+    "Alabama" to "AL", "Alaska" to "AK", "Arizona" to "AZ", "Arkansas" to "AR",
+    "California" to "CA", "Colorado" to "CO", "Connecticut" to "CT", "Delaware" to "DE",
+    "District of Columbia" to "DC", "Florida" to "FL", "Georgia" to "GA", "Hawaii" to "HI",
+    "Idaho" to "ID", "Illinois" to "IL", "Indiana" to "IN", "Iowa" to "IA",
+    "Kansas" to "KS", "Kentucky" to "KY", "Louisiana" to "LA", "Maine" to "ME",
+    "Maryland" to "MD", "Massachusetts" to "MA", "Michigan" to "MI", "Minnesota" to "MN",
+    "Mississippi" to "MS", "Missouri" to "MO", "Montana" to "MT", "Nebraska" to "NE",
+    "Nevada" to "NV", "New Hampshire" to "NH", "New Jersey" to "NJ", "New Mexico" to "NM",
+    "New York" to "NY", "North Carolina" to "NC", "North Dakota" to "ND", "Ohio" to "OH",
+    "Oklahoma" to "OK", "Oregon" to "OR", "Pennsylvania" to "PA", "Rhode Island" to "RI",
+    "South Carolina" to "SC", "South Dakota" to "SD", "Tennessee" to "TN", "Texas" to "TX",
+    "Utah" to "UT", "Vermont" to "VT", "Virginia" to "VA", "Washington" to "WA",
+    "West Virginia" to "WV", "Wisconsin" to "WI", "Wyoming" to "WY"
+)
+
+private val US_COUNTRY_NAMES = setOf("united states", "united states of america", "usa", "us", "u.s.", "u.s.a.")
+
+/**
+ * Replaces full US state names in [text] with their 2-letter codes, but
+ * only for US wines (so e.g. a Georgian wine's region is never touched).
+ * Longest names first so "West Virginia" wins over "Virginia".
+ */
+private fun abbreviateUsStates(text: String, country: String?): String {
+    if (country?.trim()?.lowercase() !in US_COUNTRY_NAMES) return text
+    var result = text
+    for ((name, code) in US_STATE_CODES.entries.sortedByDescending { it.key.length }) {
+        result = Regex("(?i)\\b${Regex.escape(name)}\\b").replace(result, code)
+    }
+    return result
+}
 
 /** Type colours shared by the cellar cards and the Edit Wine page stripe. */
 fun wineTypeColor(type: String): Color = when (type.trim().lowercase()) {
