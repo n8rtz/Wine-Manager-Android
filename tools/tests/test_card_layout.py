@@ -97,19 +97,19 @@ class CardLayoutTests(unittest.TestCase):
         # texts fit the column width with a gap + breathing room to
         # spare; otherwise it stacks on its own line as before.
         self.assertIn("rememberTextMeasurer()", s)
-        # Measured WRAPPED: the name's last line must leave room, so
-        # multi-line names with a short final line also qualify.
-        self.assertIn("wrappedName.getLineRight(wrappedName.lineCount - 1)", s)
+        # The fit is judged on the name's NATURAL wrapping at the full
+        # column width (never a vintage-reserved width, which changed
+        # the wrap and pushed words like "Sauvignon" onto a new line),
+        # and when it fits, name+vintage render as ONE flowing text so
+        # the vintage sits immediately after the last word — not
+        # anchored to the right edge (device-proven, twice).
+        self.assertIn("naturalName.getLineRight(naturalName.lineCount - 1)", s)
         self.assertIn("val fitsOnNameLine = lastLineWidthPx + vintageWidth +", s)
         self.assertIn("gapAndComfortPx <= constraints.maxWidth", s)
         self.assertIn("with(LocalDensity.current) { 26.dp.roundToPx() }", s)
         self.assertIn("if (fitsOnNameLine) {", s)
-        self.assertIn("Row(verticalAlignment = Alignment.Bottom)", s)
-        # The name must be weighted in that row, or the row measures it
-        # at full width first and squeezes the vintage into a sliver
-        # that wraps character-by-character (device-proven).
-        self.assertIn("Text(text = wineNameValue, style = nameStyle, modifier = Modifier.weight(1f))", s)
-        self.assertIn("softWrap = false", s)
+        self.assertIn("buildAnnotatedString", s)
+        self.assertIn("append(wineNameValue)", s)
 
     def test_missing_vintage_shows_placeholder(self):
         s = CARD.read_text()

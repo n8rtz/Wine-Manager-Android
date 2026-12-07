@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -156,50 +157,45 @@ fun WineCard(
                             // Measured directly (no remember): this
                             // sits inside a lazy-list item whose inputs
                             // change as rows are recycled. The name is
-                            // measured WRAPPED at the width it will
-                            // actually get (column minus vintage and
-                            // gap), and the vintage joins it if the
-                            // name's LAST line still leaves comfortable
-                            // room — so a two-line name whose second
-                            // line is short ("…Gran / Reserva") still
-                            // qualifies, not just one-line names.
+                            // measured at its NATURAL wrapping (the full
+                            // column width — reserving space for the
+                            // vintage first would change the wrap, e.g.
+                            // pushing "Sauvignon" onto a second line it
+                            // never needed). The vintage joins the name
+                            // only if the name's last natural line still
+                            // leaves it comfortable room; otherwise the
+                            // vintage goes on its own line underneath,
+                            // with the name keeping its natural lines.
                             val vintageWidth = textMeasurer.measure(
                                 vintageLabel, vintageStyle,
                                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = Int.MAX_VALUE)
                             ).size.width
                             val gapAndComfortPx = with(LocalDensity.current) { 26.dp.roundToPx() }
-                            val nameAvailablePx = (constraints.maxWidth - vintageWidth - gapAndComfortPx).coerceAtLeast(0)
-                            val wrappedName = textMeasurer.measure(
+                            val naturalName = textMeasurer.measure(
                                 wineNameValue, nameStyle,
-                                constraints = androidx.compose.ui.unit.Constraints(maxWidth = nameAvailablePx)
+                                constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)
                             )
-                            val lastLineWidthPx = if (wrappedName.lineCount > 0)
-                                wrappedName.getLineRight(wrappedName.lineCount - 1) else 0f
+                            val lastLineWidthPx = if (naturalName.lineCount > 0)
+                                naturalName.getLineRight(naturalName.lineCount - 1) else 0f
                             val fitsOnNameLine = lastLineWidthPx + vintageWidth +
                                 gapAndComfortPx <= constraints.maxWidth
                             if (fitsOnNameLine) {
-                                // Bottom-aligned so the vintage sits on
-                                // the name's last line when it wraps.
-                                Row(verticalAlignment = Alignment.Bottom) {
-                                    // weight(1f) is essential: without it
-                                    // the row measures the name at full
-                                    // width first and the vintage is left
-                                    // a sliver to wrap character-by-
-                                    // character in. Weighted, the name
-                                    // wraps in the space remaining after
-                                    // the vintage's width is reserved —
-                                    // exactly the width the fit check
-                                    // measured it at.
-                                    Text(text = wineNameValue, style = nameStyle, modifier = Modifier.weight(1f))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = vintageLabel,
-                                        style = vintageStyle,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                                // One flowing text (name style + vintage
+                                // style in a single Text) so the vintage
+                                // lands immediately after the name's last
+                                // word — NOT anchored to the right edge.
+                                Text(
+                                    text = androidx.compose.ui.text.buildAnnotatedString {
+                                        append(wineNameValue)
+                                        append("  ")
+                                        withStyle(
+                                            vintageStyle.copy(
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ).toSpanStyle()
+                                        ) { append(vintageLabel) }
+                                    },
+                                    style = nameStyle
+                                )
                             } else {
                                 Column {
                                     Text(text = wineNameValue, style = nameStyle)
