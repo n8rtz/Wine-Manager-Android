@@ -57,6 +57,7 @@ fun WineCard(
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = isExpanded ?: internalExpanded
     val context = LocalContext.current
@@ -101,7 +102,8 @@ fun WineCard(
                     // Standardized card layout, one field per line:
                     //   Producer -
                     //   Name
-                    //   (Vintage)
+                    //   (Vintage) — at the end of the name line when
+                    //   the name is short enough, else on its own line
                     //   Subregion, Region, Country (one flowing line,
                     //   wrapping only when it has to)
                     //   metadata (e.g. "Cellar: X")  + centred $Price — sharing its line
@@ -125,34 +127,68 @@ fun WineCard(
                             )
                         )
                     }
-                    valid(wineName)?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 20.sp
-                            )
-                        )
-                    }
-                    // Small breathing gap between the primary block
-                    // (producer/name) and the secondary details.
-                    Spacer(Modifier.height(3.dp))
-                    // The vintage stands alone on its line. A wine with
-                    // no vintage still holds the slot with a (---)
-                    // placeholder, so the line never jumps around
-                    // between wines. (The price used to share this
-                    // line; it now rides on the counting line below.)
+                    // The vintage joins the wine-name line when the
+                    // name is short enough for both to sit comfortably
+                    // side by side (measured, with a 10dp gap and 16dp
+                    // of breathing room to spare); otherwise the
+                    // vintage drops to its own line as before. A wine
+                    // with no vintage holds the slot with a (---)
+                    // placeholder either way. (The price used to share
+                    // the vintage line; it now rides on the counting
+                    // line below.)
                     val validVintage = valid(vintage)
                     val shownPrice = price?.takeIf { it > 0 }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    val vintageLabel = "(${validVintage ?: "---"})"
+                    val nameStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 20.sp
+                    )
+                    val vintageStyle = MaterialTheme.typography.bodyMedium
+                    val wineNameValue = valid(wineName)
+                    if (wineNameValue != null) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            // Measured directly (no remember): this
+                            // sits inside a lazy-list item whose inputs
+                            // change as rows are recycled.
+                            val nameWidth = textMeasurer.measure(
+                                wineNameValue, nameStyle,
+                                constraints = androidx.compose.ui.unit.Constraints(maxWidth = Int.MAX_VALUE)
+                            ).size.width
+                            val vintageWidth = textMeasurer.measure(
+                                vintageLabel, vintageStyle,
+                                constraints = androidx.compose.ui.unit.Constraints(maxWidth = Int.MAX_VALUE)
+                            ).size.width
+                            val fitsOnNameLine = nameWidth + vintageWidth +
+                                26.dp.roundToPx() <= constraints.maxWidth
+                            if (fitsOnNameLine) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(text = wineNameValue, style = nameStyle)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = vintageLabel,
+                                        style = vintageStyle,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            } else {
+                                Column {
+                                    Text(text = wineNameValue, style = nameStyle)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = vintageLabel,
+                                        style = vintageStyle,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Small breathing gap between the primary block
+                        // (producer/name) and the secondary details.
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "(${validVintage ?: "---"})",
-                            style = MaterialTheme.typography.bodyMedium,
-                            // Same colour as the producer and wine name
-                            // above (the theme content colour they inherit).
+                            text = vintageLabel,
+                            style = vintageStyle,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }

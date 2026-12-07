@@ -31,7 +31,7 @@ class CardLayoutTests(unittest.TestCase):
         self.assertLess(s.index("typography.titleLarge"), s.index("typography.titleMedium"))
         producer_block = s.split("valid(producer)?.let {", 1)[1].split("valid(wineName)", 1)[0]
         self.assertIn("FontWeight.Bold", producer_block)
-        name_block = s.split("valid(wineName)?.let {", 1)[1].split("Spacer(Modifier.height(3.dp))", 1)[0]
+        name_block = s.split("val nameStyle =", 1)[1].split("val vintageStyle", 1)[0]
         self.assertIn("FontWeight.SemiBold", name_block)
         # Secondary tier stays small/italic/muted, and a breathing gap
         # separates the primary block from the details.
@@ -87,6 +87,16 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("abbreviateUsStates(it, valid(country))", s)
         self.assertIn('"united states"', s)
         self.assertIn("sortedByDescending { it.key.length }", s)
+
+    def test_short_names_carry_the_vintage_on_their_line(self):
+        s = CARD.read_text()
+        # The vintage joins the wine-name line only when both measured
+        # texts fit the column width with a gap + breathing room to
+        # spare; otherwise it stacks on its own line as before.
+        self.assertIn("rememberTextMeasurer()", s)
+        self.assertIn("val fitsOnNameLine = nameWidth + vintageWidth +", s)
+        self.assertIn("26.dp.roundToPx() <= constraints.maxWidth", s)
+        self.assertIn("if (fitsOnNameLine) {", s)
 
     def test_missing_vintage_shows_placeholder(self):
         s = CARD.read_text()
