@@ -26,13 +26,18 @@ class CardLayoutTests(unittest.TestCase):
 
     def test_text_hierarchy_draws_eye_to_producer_and_name(self):
         s = CARD.read_text()
-        # Primary tier, in order: producer (titleLarge + Bold) then wine
-        # name (titleMedium + SemiBold), both before any muted text.
-        self.assertLess(s.index("typography.titleLarge"), s.index("typography.titleMedium"))
-        producer_block = s.split("valid(producer)?.let {", 1)[1].split("valid(wineName)", 1)[0]
+        # Primary tier: producer segment (titleLarge + Bold) and wine
+        # name segment (titleMedium + SemiBold) in ONE flowing text, so
+        # the name fills the producer's line when words fit there; both
+        # styles render before any muted text.
+        producer_block = s.split("val producerStyle =", 1)[1].split("val producerValue", 1)[0]
+        self.assertIn("typography.titleLarge", producer_block)
         self.assertIn("FontWeight.Bold", producer_block)
         name_block = s.split("val nameStyle =", 1)[1].split("val vintageStyle", 1)[0]
+        self.assertIn("typography.titleMedium", name_block)
         self.assertIn("FontWeight.SemiBold", name_block)
+        self.assertIn("val identityText = ", s)
+        self.assertIn('append("$it - ")', s)
         # Secondary tier stays small/italic/muted, and a breathing gap
         # separates the primary block from the details.
         self.assertIn("FontStyle.Italic", s)

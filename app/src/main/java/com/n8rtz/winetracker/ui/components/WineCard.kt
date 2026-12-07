@@ -125,15 +125,6 @@ fun WineCard(
                     // line wraps instead of ellipsising.
                     fun valid(value: String?): String? =
                         value?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                    valid(producer)?.let {
-                        Text(
-                            text = "$it -",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 22.sp
-                            )
-                        )
-                    }
                     // The vintage joins the wine-name line when the
                     // name is short enough for both to sit comfortably
                     // side by side (measured, with a 10dp gap and 16dp
@@ -151,9 +142,27 @@ fun WineCard(
                         lineHeight = 20.sp
                     )
                     val vintageStyle = MaterialTheme.typography.bodyMedium
+                    val producerStyle = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 22.sp
+                    )
+                    val producerValue = valid(producer)
                     val wineNameValue = valid(wineName)
                     if (wineNameValue != null) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            // Producer and wine name are ONE flowing
+                            // text: the name starts on the producer's
+                            // line when words fit there ("Juan Gil -
+                            // Silver Label ...") instead of always
+                            // dropping to its own line. Each segment
+                            // keeps its own style (producer larger and
+                            // bold, name smaller and semibold).
+                            val identityText = androidx.compose.ui.text.buildAnnotatedString {
+                                producerValue?.let {
+                                    withStyle(producerStyle.toSpanStyle()) { append("$it - ") }
+                                }
+                                withStyle(nameStyle.toSpanStyle()) { append(wineNameValue) }
+                            }
                             // Measured directly (no remember): this
                             // sits inside a lazy-list item whose inputs
                             // change as rows are recycled. The name is
@@ -172,7 +181,7 @@ fun WineCard(
                             ).size.width
                             val gapAndComfortPx = with(LocalDensity.current) { 26.dp.roundToPx() }
                             val naturalName = textMeasurer.measure(
-                                wineNameValue, nameStyle,
+                                identityText, producerStyle,
                                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)
                             )
                             val lastLineWidthPx = if (naturalName.lineCount > 0)
@@ -186,7 +195,7 @@ fun WineCard(
                                 // word — NOT anchored to the right edge.
                                 Text(
                                     text = androidx.compose.ui.text.buildAnnotatedString {
-                                        append(wineNameValue)
+                                        append(identityText)
                                         append("  ")
                                         withStyle(
                                             vintageStyle.copy(
@@ -194,11 +203,11 @@ fun WineCard(
                                             ).toSpanStyle()
                                         ) { append(vintageLabel) }
                                     },
-                                    style = nameStyle
+                                    style = producerStyle
                                 )
                             } else {
                                 Column {
-                                    Text(text = wineNameValue, style = nameStyle)
+                                    Text(text = identityText, style = producerStyle)
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         text = vintageLabel,
@@ -209,6 +218,9 @@ fun WineCard(
                             }
                         }
                     } else {
+                        producerValue?.let {
+                            Text(text = "$it -", style = producerStyle)
+                        }
                         // Small breathing gap between the primary block
                         // (producer/name) and the secondary details.
                         Spacer(Modifier.height(3.dp))
