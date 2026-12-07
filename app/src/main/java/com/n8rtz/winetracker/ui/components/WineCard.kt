@@ -70,6 +70,17 @@ fun WineCard(
     // shown as a bare number in the right rail, centred between the
     // add-to-rack button above it and the expand caret below it.
     val compactMetadata = metadata
+    // The right rail overlays the header (see below) instead of taking
+    // part in an intrinsic-sized row — intrinsic measurement crashes
+    // on the BoxWithConstraints used for the short-name vintage fit.
+    // A fixed width is reserved for it: wider when the rating is a
+    // range ("88-93") than for a single score / "NR".
+    val hasRail = trailingAction != null || details != null || !rating.isNullOrBlank()
+    val railReservedWidth = when {
+        !hasRail -> 0.dp
+        (rating ?: "").contains('-') -> 76.dp
+        else -> 56.dp
+    }
 
     Card(
         modifier = Modifier
@@ -85,19 +96,13 @@ fun WineCard(
                 .padding(start = 5.dp)
                 .background(MaterialTheme.colorScheme.surface)
         ) {
-            Row(
+            Box(
                 modifier = Modifier.fillMaxWidth()
-                    .height(IntrinsicSize.Max)
                     .padding(start = 12.dp, end = 10.dp, top = 10.dp,
-                        bottom = 4.dp),
-                // The right rail spans the row's full height (set by the
-                // text column): add-to-rack pinned to its top, the expand
-                // caret to its bottom, and the rating centred between
-                // them, however tall the card grows for a given wine.
-                verticalAlignment = Alignment.Top
+                        bottom = 4.dp)
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().padding(end = railReservedWidth),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     // Standardized card layout, one field per line:
@@ -273,11 +278,11 @@ fun WineCard(
                     // edge than the caret's does to the bottom — so
                     // the rating lands midway BETWEEN the two features,
                     // and stays there as the card's height changes).
-                    // NOTE: no Modifier.weight anywhere in this rail —
-                    // weighted children crash under the parent row's
-                    // IntrinsicSize.Max sizing at first composition.
-                    // Alignment does the same job safely.
-                    Box(modifier = Modifier.fillMaxHeight()) {
+                    // The rail overlays the full header height via
+                    // matchParentSize (it does not affect the header's
+                    // measured size); its children are placed purely by
+                    // alignment — top, centre, bottom.
+                    Box(modifier = Modifier.matchParentSize()) {
                         trailingAction?.let { action ->
                             Column(
                                 modifier = Modifier.align(Alignment.TopEnd).offset(y = 6.dp),

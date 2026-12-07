@@ -62,7 +62,10 @@ class CardLayoutTests(unittest.TestCase):
         self.assertIn("Modifier.fillMaxWidth().height(40.dp)", text_col)
         rail = s.split("if (trailingAction != null", 1)[1].split("if (!dateAdded.isNullOrBlank())", 1)[0]
         self.assertIn("Icons.Default.ExpandMore", rail)
-        self.assertIn("Modifier.fillMaxHeight()", rail)
+        self.assertIn("Modifier.matchParentSize()", rail)
+        # No intrinsic sizing anywhere: it crashes on the
+        # BoxWithConstraints in the text column (device-proven).
+        self.assertNotIn("IntrinsicSize.Max", s)
 
     def test_detail_line_spacing_balanced_and_tight_under_cellar(self):
         s = CARD.read_text()
@@ -151,13 +154,16 @@ class CardLayoutTests(unittest.TestCase):
 
     def test_icon_anchor_does_not_depend_on_rating(self):
         s = CARD.read_text()
-        # Header row is top-anchored and the trailing stack is
-        # end-anchored: children right-align to the card edge, so the
-        # icon's spot is the same with no rating, a single score, or a
-        # wide multi-review range (which grows leftward from the same
-        # right edge rather than shifting the icon or clipping).
-        self.assertIn("verticalAlignment = Alignment.Top", s)
-        self.assertIn("horizontalAlignment = Alignment.End", s)
+        # The rail overlays the header (matchParentSize) with its
+        # children aligned top/centre/bottom at the END edge: children
+        # right-align to the card edge, so the icon's spot is the same
+        # with no rating, a single score, or a wide multi-review range
+        # (which grows leftward from the same right edge rather than
+        # shifting the icon or clipping). The text column reserves a
+        # wider rail width for ranges so they never underlap the text.
+        self.assertIn(".align(Alignment.TopEnd)", s)
+        self.assertIn("railReservedWidth", s)
+        self.assertIn("if (trailingAction != null", s)
         self.assertNotIn("wrapContentWidth", s)
         self.assertNotIn("Modifier.width(52.dp)", s)
 
