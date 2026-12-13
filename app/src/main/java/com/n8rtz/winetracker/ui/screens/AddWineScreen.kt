@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -510,6 +511,11 @@ fun AddWineScreen(
 
                 // Autocomplete Wine Name Search
                 var nameSearchExpanded by remember(lastScanId) { mutableStateOf(false) }
+                // The "also seen on the label" addition chips stay
+                // hidden until the user taps into the wine-name field
+                // (i.e. signals they are about to edit it); while
+                // hidden they occupy no space in the form at all.
+                var nameFieldFocused by remember { mutableStateOf(false) }
                 ExposedDropdownMenuBox(
                     expanded = nameSearchExpanded,
                     onExpandedChange = { nameSearchExpanded = !nameSearchExpanded },
@@ -527,9 +533,11 @@ fun AddWineScreen(
                             clearIcon(FieldId.WINE_NAME, name)
                             Icon(Icons.Default.Search, contentDescription = "Search wine names")
                         } },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true)
+                        modifier = Modifier.fillMaxWidth()
+                            .onFocusChanged { nameFieldFocused = it.isFocused }
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true)
                     )
-                    
+
                     val filteredNames = allDefinitions
                         .filter { 
                             (maker.isBlank() || it.maker.equals(maker, ignoreCase = true)) && 
@@ -573,7 +581,7 @@ fun AddWineScreen(
                 // no field (e.g. a designation). Tapping appends the line
                 // to the wine name and removes its chip.
                 scanChoiceChips(FieldId.WINE_NAME)
-                UnassignedLineChips(unassignedLines) { line ->
+                if (nameFieldFocused) UnassignedLineChips(unassignedLines) { line ->
                     val appended = if (name.isBlank()) line else "$name $line"
                     name = appended
                     scanForm = scanForm.edit(FieldId.WINE_NAME, appended)
@@ -672,7 +680,7 @@ fun AddWineScreen(
                             modifier = Modifier.size(36.dp)
                         ) { Icon(Icons.Default.Add, contentDescription = "Increase quantity") }
                     }
-                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, prefix = { Text("$") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
 
                 scanChoiceChips(FieldId.VINTAGE)
