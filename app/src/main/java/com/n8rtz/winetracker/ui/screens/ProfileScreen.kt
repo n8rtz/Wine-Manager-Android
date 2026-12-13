@@ -36,6 +36,15 @@ import kotlinx.coroutines.launch
 /** Which of the two Profile-tab screens [ProfileScreen] shows. They share one state/dialog host. */
 enum class ProfileSection { HOME, SETTINGS }
 
+internal fun defaultCellarSortLabel(field: CellarSortField): String = when (field) {
+    CellarSortField.DATE_ADDED -> "Date Added"
+    CellarSortField.QUANTITY -> "Quantity"
+    CellarSortField.RATING -> "Rating"
+    CellarSortField.PRICE -> "Price"
+    CellarSortField.DRINKING_WINDOW_SOONEST -> "Drinking Window (Soonest)"
+    CellarSortField.DRINKING_WINDOW_FURTHEST -> "Drinking Window (Furthest)"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
@@ -60,6 +69,14 @@ fun ProfileScreen(
     var showRestoreConfirmation by remember { mutableStateOf(false) }
     var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var showReviewerSettings by remember { mutableStateOf(false) }
+    val defaultCellarSort by viewModel.defaultCellarSort.collectAsState()
+    var showDefaultSortSettings by remember { mutableStateOf(false) }
+    val cellarCountShowsBottles by viewModel.cellarCountShowsBottles.collectAsState()
+    var showCountDisplaySettings by remember { mutableStateOf(false) }
+    var showScanTimer by remember { mutableStateOf(com.n8rtz.winetracker.scanner.ScanTimerSettings.isEnabled(context)) }
+    var appendDesignations by remember { mutableStateOf(com.n8rtz.winetracker.scanner.WineNameDesignationSettings.isEnabled(context)) }
+    var showDesignationEditor by remember { mutableStateOf(false) }
+    var designationDraft by remember { mutableStateOf("") }
     var reviewerDraft by remember { mutableStateOf(emptyList<String>()) }
     var newReviewer by remember { mutableStateOf("") }
 
@@ -200,6 +217,66 @@ fun ProfileScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 } else {
                     Text(
+                        text = "Cellar",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = bordeauxRed,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                    ListItem(
+                        headlineContent = { Text("Default cellar sort") },
+                        supportingContent = {
+                            val direction = when (defaultCellarSort.sortField) {
+                                CellarSortField.DRINKING_WINDOW_SOONEST,
+                                CellarSortField.DRINKING_WINDOW_FURTHEST -> ""
+                                else -> if (defaultCellarSort.sortAscending) " (ascending)" else " (descending)"
+                            }
+                            Text("Bottles start sorted by ${defaultCellarSortLabel(defaultCellarSort.sortField)}$direction")
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = bordeauxRed
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().clickable { showDefaultSortSettings = true }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    ListItem(
+                        headlineContent = { Text("Cellar count display") },
+                        supportingContent = {
+                            Text(
+                                if (cellarCountShowsBottles) {
+                                    "The Cellar shows \"Showing X bottles\""
+                                } else {
+                                    "The Cellar shows \"Showing X wines\""
+                                }
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = bordeauxRed
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().clickable { showCountDisplaySettings = true }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    Text(
                         text = "Backup & data",
                         style = MaterialTheme.typography.titleSmall,
                         color = bordeauxRed,
@@ -323,6 +400,56 @@ fun ProfileScreen(
                     }
 
                     Text(
+                        text = "Scanning",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = bordeauxRed,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                    ListItem(
+                        headlineContent = { Text("Append designations to wine name") },
+                        supportingContent = {
+                            Text("If a scan finds one of your designation phrases on the label (e.g. Gran Reserva), add it to the end of the wine name. Tap here to edit the phrases.")
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = appendDesignations,
+                                onCheckedChange = { enabled ->
+                                    appendDesignations = enabled
+                                    com.n8rtz.winetracker.scanner.WineNameDesignationSettings.setEnabled(context, enabled)
+                                }
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            designationDraft = com.n8rtz.winetracker.scanner.WineNameDesignationSettings.designations(context).joinToString("\n")
+                            showDesignationEditor = true
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    Text(
+                        text = "Developer options",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = bordeauxRed,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                    ListItem(
+                        headlineContent = { Text("Show scan recognition timer") },
+                        supportingContent = {
+                            Text("Time label recognition in the Add Wine scanner (live while scanning, total when done)")
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = showScanTimer,
+                                onCheckedChange = { enabled ->
+                                    showScanTimer = enabled
+                                    com.n8rtz.winetracker.scanner.ScanTimerSettings.setEnabled(context, enabled)
+                                }
+                            )
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    Text(
                         text = "About",
                         style = MaterialTheme.typography.titleSmall,
                         color = bordeauxRed,
@@ -369,6 +496,116 @@ fun ProfileScreen(
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             }
         }
+    }
+
+    if (showDesignationEditor) {
+        AlertDialog(
+            onDismissRequest = { showDesignationEditor = false },
+            title = { Text("Designation phrases") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "One phrase per line. When a label scan reads one of these on the label, it is appended to the wine name (unless it is already there).",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = designationDraft,
+                        onValueChange = { designationDraft = it },
+                        minLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    com.n8rtz.winetracker.scanner.WineNameDesignationSettings.setDesignations(
+                        context, com.n8rtz.winetracker.scanner.WineNameDesignationSettings.parseDesignations(designationDraft))
+                    showDesignationEditor = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDesignationEditor = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showDefaultSortSettings) {
+        AlertDialog(
+            onDismissRequest = { showDefaultSortSettings = false },
+            title = { Text("Default cellar sort") },
+            text = {
+                Column {
+                    CellarSortField.entries.forEach { field ->
+                        val selected = defaultCellarSort.sortField == field
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                viewModel.setDefaultCellarSort(field, defaultCellarSort.sortAscending)
+                            },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = { viewModel.setDefaultCellarSort(field, defaultCellarSort.sortAscending) }
+                            )
+                            Text(defaultCellarSortLabel(field))
+                        }
+                    }
+                    // Drinking-window sorts have a built-in direction; the
+                    // other fields can default to ascending or descending.
+                    if (defaultCellarSort.sortField != CellarSortField.DRINKING_WINDOW_SOONEST &&
+                        defaultCellarSort.sortField != CellarSortField.DRINKING_WINDOW_FURTHEST
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Ascending", modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = defaultCellarSort.sortAscending,
+                                onCheckedChange = { ascending ->
+                                    viewModel.setDefaultCellarSort(defaultCellarSort.sortField, ascending)
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDefaultSortSettings = false }) { Text("Done") }
+            }
+        )
+    }
+
+    if (showCountDisplaySettings) {
+        AlertDialog(
+            onDismissRequest = { showCountDisplaySettings = false },
+            title = { Text("Cellar count display") },
+            text = {
+                Column {
+                    Text(
+                        "Choose what the line under the Cellar search bar counts while filtering or searching.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    listOf(true to "Bottles", false to "Wines").forEach { (showsBottles, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                viewModel.setCellarCountShowsBottles(showsBottles)
+                            },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = cellarCountShowsBottles == showsBottles,
+                                onClick = { viewModel.setCellarCountShowsBottles(showsBottles) }
+                            )
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCountDisplaySettings = false }) { Text("Done") }
+            }
+        )
     }
 
     if (showReviewerSettings) {
